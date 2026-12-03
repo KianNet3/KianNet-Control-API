@@ -1,0 +1,136 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KianNet | پنل مدیریت</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10131a;color:#f4f4f5;font-family:Tahoma,Arial,sans-serif;padding:22px}
+main{max-width:760px;margin:auto}
+header,.card{background:#1b202b;border:1px solid #303746;border-radius:16px;padding:20px;margin-bottom:16px}
+h1{font-size:23px;margin:0 0 8px}
+h2{font-size:17px;margin-top:0}
+p,.hint{color:#aab2c0;font-size:13px;line-height:1.9}
+label{display:block;margin:15px 0 8px;font-size:14px}
+input,textarea{width:100%;padding:13px;border-radius:9px;border:1px solid #3b4557;background:#111722;color:white;font:inherit}
+textarea{min-height:75px;resize:vertical}
+button{border:0;border-radius:9px;padding:13px 18px;font:inherit;cursor:pointer;margin-top:12px}
+.primary{background:#f28b24;color:#171717;font-weight:bold}
+.secondary{background:#30394a;color:white}
+.danger{background:#a83242;color:white}
+.switch{display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid #303746}
+.switch input{width:22px;height:22px}
+.status{padding:12px;border-radius:9px;background:#111722;color:#c5d0df;line-height:1.8}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+small{color:#9ba5b5}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>پنل مدیریت KianNet</h1>
+<p>مدیریت مرکزی اپلیکیشن از طریق API</p>
+<div id="status" class="status">در انتظار اتصال به سرور...</div>
+</header>
+
+<section class="card">
+<h2>اتصال به سرور</h2>
+<label>رمز مدیریت API</label>
+<input id="token" type="password" placeholder="رمز مدیریت را وارد کنید">
+<p class="hint">رمز فقط برای درخواست فعلی استفاده می‌شود و در مرورگر ذخیره نمی‌شود.</p>
+<button class="secondary" onclick="loadPolicy()">دریافت وضعیت سرور</button>
+</section>
+
+<section class="card">
+<h2>کنترل اپلیکیشن</h2>
+<div class="switch">
+<span>فعال بودن اپلیکیشن</span>
+<input id="enabled" type="checkbox">
+</div>
+<div class="switch">
+<span>حالت تعمیرات</span>
+<input id="maintenance" type="checkbox">
+</div>
+<div class="switch">
+<span>مسدودسازی دسترسی اپلیکیشن</span>
+<input id="blocked" type="checkbox">
+</div>
+<label>حداقل نسخه مجاز (Version Code)</label>
+<input id="minVersionCode" type="number" min="0" value="0">
+<label>آخرین نسخه</label>
+<input id="latestVersionName" value="2.4.3">
+<label>لینک دریافت به‌روزرسانی</label>
+<input id="updateUrl" type="url" placeholder="https://...">
+<label>پیام نمایش داده‌شده به کاربران</label>
+<textarea id="message">KianNet is running</textarea>
+<div class="actions">
+<button class="primary" onclick="savePolicy()">ذخیره تغییرات</button>
+<button class="secondary" onclick="loadPolicy()">بازخوانی اطلاعات</button>
+</div>
+</section>
+<footer><small>KianNet Control Panel</small></footer>
+</main>
+
+<script>
+const API="https://kiannet-control-api.kian-shirvani-88.workers.dev";
+
+function showStatus(message){
+ document.getElementById("status").textContent=message;
+}
+
+async function loadPolicy(){
+ showStatus("در حال دریافت اطلاعات...");
+ try{
+  const response=await fetch(API+"/policy",{cache:"no-store"});
+  if(!response.ok) throw new Error("HTTP "+response.status);
+  const p=await response.json();
+  document.getElementById("enabled").checked=p.enabled===true;
+  document.getElementById("maintenance").checked=p.maintenance===true;
+  document.getElementById("blocked").checked=p.blocked===true;
+  document.getElementById("minVersionCode").value=p.minVersionCode??0;
+  document.getElementById("latestVersionName").value=p.latestVersionName||"";
+  document.getElementById("updateUrl").value=p.updateUrl||"";
+  document.getElementById("message").value=p.message||"";
+  showStatus("اطلاعات با موفقیت دریافت شد.");
+ }catch(e){
+  showStatus("اتصال ناموفق بود: "+e.message);
+ }
+}
+
+async function savePolicy(){
+ const token=document.getElementById("token").value.trim();
+ if(!token){showStatus("ابتدا رمز مدیریت را وارد کن.");return;}
+ const policy={
+  enabled:document.getElementById("enabled").checked,
+  maintenance:document.getElementById("maintenance").checked,
+  blocked:document.getElementById("blocked").checked,
+  minVersionCode:Math.max(0,Number(document.getElementById("minVersionCode").value)||0),
+  latestVersionName:document.getElementById("latestVersionName").value.trim(),
+  updateUrl:document.getElementById("updateUrl").value.trim(),
+  message:document.getElementById("message").value.trim()
+ };
+ if(policy.updateUrl&&!policy.updateUrl.startsWith("https://")){
+  showStatus("لینک به‌روزرسانی باید HTTPS باشد.");return;
+ }
+ showStatus("در حال ارسال تغییرات...");
+ try{
+  const response=await fetch(API+"/admin/policy",{
+   method:"POST",
+   headers:{
+    "Content-Type":"application/json",
+    "Authorization":"Bearer "+token
+   },
+   body:JSON.stringify(policy)
+  });
+  const result=await response.json();
+  if(!response.ok) throw new Error(result.error||"HTTP "+response.status);
+  showStatus("تغییرات با موفقیت ذخیره شدند.");
+ }catch(e){
+  showStatus("ذخیره ناموفق بود: "+e.message);
+ }
+}
+</script>
+</body>
+</html>
