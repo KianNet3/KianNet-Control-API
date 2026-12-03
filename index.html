@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
@@ -7,22 +6,21 @@
 <title>KianNet | پنل مدیریت</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#10131a;color:#f4f4f5;font-family:Tahoma,Arial,sans-serif;padding:22px}
+body{margin:0;background:#10131a;color:#f4f4f5;font-family:Tahoma,Arial;padding:18px}
 main{max-width:760px;margin:auto}
 header,.card{background:#1b202b;border:1px solid #303746;border-radius:16px;padding:20px;margin-bottom:16px}
 h1{font-size:23px;margin:0 0 8px}
-h2{font-size:17px;margin-top:0}
-p,.hint{color:#aab2c0;font-size:13px;line-height:1.9}
+h2{font-size:17px}
+p,.hint{color:#aab2c0;font-size:13px;line-height:2}
 label{display:block;margin:15px 0 8px;font-size:14px}
 input,textarea{width:100%;padding:13px;border-radius:9px;border:1px solid #3b4557;background:#111722;color:white;font:inherit}
-textarea{min-height:75px;resize:vertical}
+textarea{min-height:80px}
 button{border:0;border-radius:9px;padding:13px 18px;font:inherit;cursor:pointer;margin-top:12px}
 .primary{background:#f28b24;color:#171717;font-weight:bold}
 .secondary{background:#30394a;color:white}
-.danger{background:#a83242;color:white}
 .switch{display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid #303746}
 .switch input{width:22px;height:22px}
-.status{padding:12px;border-radius:9px;background:#111722;color:#c5d0df;line-height:1.8}
+.status{padding:12px;border-radius:9px;background:#111722;color:#c5d0df;line-height:2;overflow-wrap:anywhere}
 .actions{display:flex;gap:10px;flex-wrap:wrap}
 small{color:#9ba5b5}
 </style>
@@ -31,32 +29,24 @@ small{color:#9ba5b5}
 <main>
 <header>
 <h1>پنل مدیریت KianNet</h1>
-<p>مدیریت مرکزی اپلیکیشن از طریق API</p>
-<div id="status" class="status">در انتظار اتصال به سرور...</div>
+<p>مدیریت تنظیمات اپلیکیشن از طریق GitHub</p>
+<div id="status" class="status">پنل آماده است. ابتدا تنظیمات را دریافت کن.</div>
 </header>
 
 <section class="card">
-<h2>اتصال به سرور</h2>
-<label>رمز مدیریت API</label>
-<input id="token" type="password" placeholder="رمز مدیریت را وارد کنید">
-<p class="hint">رمز فقط برای درخواست فعلی استفاده می‌شود و در مرورگر ذخیره نمی‌شود.</p>
-<button class="secondary" onclick="loadPolicy()">دریافت وضعیت سرور</button>
+<h2>اتصال به GitHub</h2>
+<label>توکن دسترسی GitHub</label>
+<input id="token" type="password" autocomplete="off" placeholder="GitHub Fine-grained Token">
+<p class="hint">توکن فقط در حافظه همین صفحه استفاده می‌شود و ذخیره نمی‌شود. دسترسی آن را فقط به همین مخزن و Contents با مجوز Read and write محدود کن.</p>
+<button class="secondary" onclick="loadPolicy()">دریافت تنظیمات</button>
 </section>
 
 <section class="card">
 <h2>کنترل اپلیکیشن</h2>
-<div class="switch">
-<span>فعال بودن اپلیکیشن</span>
-<input id="enabled" type="checkbox">
-</div>
-<div class="switch">
-<span>حالت تعمیرات</span>
-<input id="maintenance" type="checkbox">
-</div>
-<div class="switch">
-<span>مسدودسازی دسترسی اپلیکیشن</span>
-<input id="blocked" type="checkbox">
-</div>
+<div class="switch"><span>فعال بودن اپلیکیشن</span><input id="enabled" type="checkbox"></div>
+<div class="switch"><span>حالت تعمیرات</span><input id="maintenance" type="checkbox"></div>
+<div class="switch"><span>مسدودسازی دسترسی</span><input id="blocked" type="checkbox"></div>
+
 <label>حداقل نسخه مجاز (Version Code)</label>
 <input id="minVersionCode" type="number" min="0" value="0">
 <label>آخرین نسخه</label>
@@ -65,27 +55,31 @@ small{color:#9ba5b5}
 <input id="updateUrl" type="url" placeholder="https://...">
 <label>پیام نمایش داده‌شده به کاربران</label>
 <textarea id="message">KianNet is running</textarea>
+
 <div class="actions">
-<button class="primary" onclick="savePolicy()">ذخیره تغییرات</button>
-<button class="secondary" onclick="loadPolicy()">بازخوانی اطلاعات</button>
+<button class="primary" onclick="savePolicy()">ذخیره تغییرات در GitHub</button>
+<button class="secondary" onclick="loadPolicy()">بازخوانی تنظیمات</button>
 </div>
 </section>
-<footer><small>KianNet Control Panel</small></footer>
+<footer><small>KianNet Control Panel | GitHub Edition</small></footer>
 </main>
 
 <script>
-const API="https://kiannet-control-api.kian-shirvani-88.workers.dev";
+const OWNER="kianshirvani88-create";
+const REPO="KianNet-Control-API";
+const BRANCH="main";
+const FILE="policy.json";
+const API=`https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE}`;
+const RAW=`https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/${FILE}`;
 
-function showStatus(message){
- document.getElementById("status").textContent=message;
-}
-
-async function loadPolicy(){
- showStatus("در حال دریافت اطلاعات...");
- try{
-  const response=await fetch(API+"/policy",{cache:"no-store"});
-  if(!response.ok) throw new Error("HTTP "+response.status);
-  const p=await response.json();
+function status(s){document.getElementById("status").textContent=s}
+function token(){return document.getElementById("token").value.trim()}
+function headers(){return {
+  "Accept":"application/vnd.github+json",
+  "Authorization":"Bearer "+token(),
+  "X-GitHub-Api-Version":"2022-11-28"
+}}
+function fill(p){
   document.getElementById("enabled").checked=p.enabled===true;
   document.getElementById("maintenance").checked=p.maintenance===true;
   document.getElementById("blocked").checked=p.blocked===true;
@@ -93,43 +87,58 @@ async function loadPolicy(){
   document.getElementById("latestVersionName").value=p.latestVersionName||"";
   document.getElementById("updateUrl").value=p.updateUrl||"";
   document.getElementById("message").value=p.message||"";
-  showStatus("اطلاعات با موفقیت دریافت شد.");
- }catch(e){
-  showStatus("اتصال ناموفق بود: "+e.message);
- }
 }
-
+async function loadPolicy(){
+  status("در حال دریافت تنظیمات...");
+  try{
+    const r=await fetch(RAW+"?t="+Date.now(),{cache:"no-store"});
+    if(!r.ok)throw Error("HTTP "+r.status);
+    fill(await r.json());
+    status("تنظیمات با موفقیت از GitHub دریافت شد.");
+  }catch(e){status("دریافت ناموفق: "+e.message)}
+}
+function encodeBase64(text){
+  const bytes=new TextEncoder().encode(text);
+  let binary="";
+  bytes.forEach(b=>binary+=String.fromCharCode(b));
+  return btoa(binary);
+}
 async function savePolicy(){
- const token=document.getElementById("token").value.trim();
- if(!token){showStatus("ابتدا رمز مدیریت را وارد کن.");return;}
- const policy={
-  enabled:document.getElementById("enabled").checked,
-  maintenance:document.getElementById("maintenance").checked,
-  blocked:document.getElementById("blocked").checked,
-  minVersionCode:Math.max(0,Number(document.getElementById("minVersionCode").value)||0),
-  latestVersionName:document.getElementById("latestVersionName").value.trim(),
-  updateUrl:document.getElementById("updateUrl").value.trim(),
-  message:document.getElementById("message").value.trim()
- };
- if(policy.updateUrl&&!policy.updateUrl.startsWith("https://")){
-  showStatus("لینک به‌روزرسانی باید HTTPS باشد.");return;
- }
- showStatus("در حال ارسال تغییرات...");
- try{
-  const response=await fetch(API+"/admin/policy",{
-   method:"POST",
-   headers:{
-    "Content-Type":"application/json",
-    "Authorization":"Bearer "+token
-   },
-   body:JSON.stringify(policy)
-  });
-  const result=await response.json();
-  if(!response.ok) throw new Error(result.error||"HTTP "+response.status);
-  showStatus("تغییرات با موفقیت ذخیره شدند.");
- }catch(e){
-  showStatus("ذخیره ناموفق بود: "+e.message);
- }
+  if(!token()){status("ابتدا توکن GitHub را وارد کن.");return}
+  const min=Number(document.getElementById("minVersionCode").value);
+  if(!Number.isInteger(min)||min<0){status("Version Code معتبر نیست.");return}
+  const updateUrl=document.getElementById("updateUrl").value.trim();
+  if(updateUrl&&!updateUrl.startsWith("https://")){status("لینک به‌روزرسانی باید HTTPS باشد.");return}
+
+  const policy={
+    enabled:document.getElementById("enabled").checked,
+    maintenance:document.getElementById("maintenance").checked,
+    blocked:document.getElementById("blocked").checked,
+    minVersionCode:min,
+    latestVersionName:document.getElementById("latestVersionName").value.trim(),
+    updateUrl,
+    message:document.getElementById("message").value.trim()
+  };
+  status("در حال بررسی فایل GitHub...");
+  try{
+    const get=await fetch(API+"?ref="+BRANCH,{headers:headers(),cache:"no-store"});
+    if(!get.ok)throw Error("خواندن فایل ناموفق بود: HTTP "+get.status);
+    const old=await get.json();
+    policy.updatedAt=new Date().toISOString();
+    const put=await fetch(API,{
+      method:"PUT",
+      headers:{...headers(),"Content-Type":"application/json"},
+      body:JSON.stringify({
+        message:"Update KianNet policy from admin panel",
+        content:encodeBase64(JSON.stringify(policy,null,2)+"\n"),
+        sha:old.sha,
+        branch:BRANCH
+      })
+    });
+    const result=await put.json();
+    if(!put.ok)throw Error(result.message||"HTTP "+put.status);
+    status("تنظیمات با موفقیت در GitHub ذخیره شد. چند لحظه برای انتشار فایل صبر کن.");
+  }catch(e){status("ذخیره ناموفق: "+e.message)}
 }
 </script>
 </body>

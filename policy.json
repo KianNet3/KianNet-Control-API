@@ -1,0 +1,9 @@
+{
+  "enabled": true,
+  "maintenance": false,
+  "blocked": false,
+  "minVersionCode": 0,
+  "latestVersionName": "2.4.3",
+  "updateUrl": "",
+  "message": "KianNet is running"
+}
