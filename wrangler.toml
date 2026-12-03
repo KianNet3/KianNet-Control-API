@@ -1,0 +1,8 @@
+name = "kiannet-control-api"
+main = "src/index.js"
+compatibility_date = "2026-12-03"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kiannet-control"
+database_id = "d89d55fe-b458-49ee-8d17-e12ae6b3fb62"
