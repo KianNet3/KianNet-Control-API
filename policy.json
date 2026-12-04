@@ -1,10 +1,10 @@
 {
   "enabled": true,
-  "maintenance": true,
+  "maintenance": false,
   "blocked": false,
   "minVersionCode": 0,
   "latestVersionName": "2.4.3",
   "updateUrl": "",
   "message": "در حال انجام به‌روزرسانی و ارتقای زیرساخت‌های کیان‌نت هستیم تا کیفیت، سرعت و پایداری سرویس بهتر شود.\nلطفاً کمی صبور باشید. سرویس به‌زودی دوباره در دسترس قرار می‌گیرد.",
-  "updatedAt": "2026-12-04T07:49:18.050Z"
+  "updatedAt": "2026-12-04T07:51:47.426Z"
 }
