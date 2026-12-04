@@ -1,10 +1,10 @@
 {
   "enabled": true,
-  "maintenance": false,
+  "maintenance": true,
   "blocked": false,
   "minVersionCode": 0,
   "latestVersionName": "2.4.3",
   "updateUrl": "",
   "message": "درحال تست پنل مدیریت\nلطفاً کمی صبور باشید. سرویس به‌زودی دوباره در دسترس قرار می‌گیرد.",
-  "updatedAt": "2026-12-04T19:37:02.390Z"
+  "updatedAt": "2026-12-04T19:37:13.755Z"
 }
