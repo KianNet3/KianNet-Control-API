@@ -2,15 +2,14 @@
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KianNet | پنل مدیریت</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#10131a;color:#f4f4f5;font-family:Tahoma,Arial;padding:18px}
 main{max-width:760px;margin:auto}
 header,.card{background:#1b202b;border:1px solid #303746;border-radius:16px;padding:20px;margin-bottom:16px}
-h1{font-size:23px;margin:0 0 8px}
-h2{font-size:17px}
+h1{font-size:23px;margin:0 0 8px}h2{font-size:17px}
 p,.hint{color:#aab2c0;font-size:13px;line-height:2}
 label{display:block;margin:15px 0 8px;font-size:14px}
 input,textarea{width:100%;padding:13px;border-radius:9px;border:1px solid #3b4557;background:#111722;color:white;font:inherit}
@@ -23,6 +22,7 @@ button{border:0;border-radius:9px;padding:13px 18px;font:inherit;cursor:pointer;
 .status{padding:12px;border-radius:9px;background:#111722;color:#c5d0df;line-height:2;overflow-wrap:anywhere}
 .actions{display:flex;gap:10px;flex-wrap:wrap}
 small{color:#9ba5b5}
+#preview{max-width:100%;max-height:260px;display:none;margin-top:12px;border-radius:12px}
 </style>
 </head>
 <body>
@@ -30,14 +30,14 @@ small{color:#9ba5b5}
 <header>
 <h1>پنل مدیریت KianNet</h1>
 <p>مدیریت تنظیمات اپلیکیشن از طریق GitHub</p>
-<div id="status" class="status">پنل آماده است. ابتدا تنظیمات را دریافت کن.</div>
+<div id="status" class="status">پنل آماده است.</div>
 </header>
 
 <section class="card">
 <h2>اتصال به GitHub</h2>
 <label>توکن دسترسی GitHub</label>
 <input id="token" type="password" autocomplete="off" placeholder="GitHub Fine-grained Token">
-<p class="hint">توکن فقط در حافظه همین صفحه استفاده می‌شود و ذخیره نمی‌شود. دسترسی آن را فقط به همین مخزن و Contents با مجوز Read and write محدود کن.</p>
+<p class="hint">توکن فقط در حافظه همین صفحه استفاده می‌شود. دسترسی Contents باید Read and write باشد.</p>
 <button class="secondary" onclick="loadPolicy()">دریافت تنظیمات</button>
 </section>
 
@@ -46,18 +46,35 @@ small{color:#9ba5b5}
 <div class="switch"><span>فعال بودن اپلیکیشن</span><input id="enabled" type="checkbox"></div>
 <div class="switch"><span>حالت تعمیرات</span><input id="maintenance" type="checkbox"></div>
 <div class="switch"><span>مسدودسازی دسترسی</span><input id="blocked" type="checkbox"></div>
-
-<label>حداقل نسخه مجاز (Version Code)</label>
+<label>حداقل نسخه مجاز</label>
 <input id="minVersionCode" type="number" min="0" value="0">
 <label>آخرین نسخه</label>
 <input id="latestVersionName" value="2.4.3">
 <label>لینک دریافت به‌روزرسانی</label>
 <input id="updateUrl" type="url" placeholder="https://...">
-<label>پیام نمایش داده‌شده به کاربران</label>
+<label>پیام اپلیکیشن</label>
 <textarea id="message">KianNet is running</textarea>
+</section>
 
+<section class="card">
+<h2>تبلیغات KianNet</h2>
+<div class="switch"><span>فعال بودن تبلیغ</span><input id="adEnabled" type="checkbox"></div>
+<label>متن تبلیغ</label>
+<textarea id="adText" placeholder="متن تبلیغ خود را بنویس..."></textarea>
+<label>مدت نمایش تبلیغ (ثانیه)</label>
+<input id="adDurationSeconds" type="number" min="1" max="60" value="4">
+<label>انتخاب عکس تبلیغ</label>
+<input id="adFile" type="file" accept="image/png,image/jpeg,image/webp">
+<img id="preview" alt="پیش‌نمایش تبلیغ">
+<p class="hint">عکس پس از آپلود در پوشه ads مخزن GitHub قرار می‌گیرد. حداکثر حجم فایل ۵ مگابایت است.</p>
+<button class="secondary" onclick="uploadAdImage()">آپلود عکس تبلیغ</button>
+<label>آدرس عکس آپلودشده</label>
+<input id="adImageUrl" placeholder="پس از آپلود خودکار ثبت می‌شود">
+</section>
+
+<section class="card">
 <div class="actions">
-<button class="primary" onclick="savePolicy()">ذخیره تغییرات در GitHub</button>
+<button class="primary" onclick="savePolicy()">ذخیره تنظیمات در GitHub</button>
 <button class="secondary" onclick="loadPolicy()">بازخوانی تنظیمات</button>
 </div>
 </section>
@@ -69,76 +86,114 @@ const OWNER="kianshirvani88-create";
 const REPO="KianNet-Control-API";
 const BRANCH="main";
 const FILE="policy.json";
-const API=`https://api.github.com/repos/${OWNER}/${REPO}/contents/${FILE}`;
-const RAW=`https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/${FILE}`;
+const API=`https://api.github.com/repos/${OWNER}/${REPO}/contents/`;
+const RAW=`https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/`;
 
 function status(s){document.getElementById("status").textContent=s}
 function token(){return document.getElementById("token").value.trim()}
 function headers(){return {
-  "Accept":"application/vnd.github+json",
-  "Authorization":"Bearer "+token(),
-  "X-GitHub-Api-Version":"2022-11-28"
+ "Accept":"application/vnd.github+json",
+ "Authorization":"Bearer "+token(),
+ "X-GitHub-Api-Version":"2022-11-28"
 }}
 function fill(p){
-  document.getElementById("enabled").checked=p.enabled===true;
-  document.getElementById("maintenance").checked=p.maintenance===true;
-  document.getElementById("blocked").checked=p.blocked===true;
-  document.getElementById("minVersionCode").value=p.minVersionCode??0;
-  document.getElementById("latestVersionName").value=p.latestVersionName||"";
-  document.getElementById("updateUrl").value=p.updateUrl||"";
-  document.getElementById("message").value=p.message||"";
+ ["enabled","maintenance","blocked","adEnabled"].forEach(k=>document.getElementById(k).checked=p[k]===true);
+ ["minVersionCode","latestVersionName","updateUrl","message","adText","adDurationSeconds","adImageUrl"].forEach(k=>{
+  const el=document.getElementById(k);
+  if(p[k]!==undefined)el.value=p[k];
+ });
+ if(p.adImageUrl){
+  const img=document.getElementById("preview");
+  img.src=p.adImageUrl;img.style.display="block";
+ }
 }
 async function loadPolicy(){
-  status("در حال دریافت تنظیمات...");
-  try{
-    const r=await fetch(RAW+"?t="+Date.now(),{cache:"no-store"});
-    if(!r.ok)throw Error("HTTP "+r.status);
-    fill(await r.json());
-    status("تنظیمات با موفقیت از GitHub دریافت شد.");
-  }catch(e){status("دریافت ناموفق: "+e.message)}
+ status("در حال دریافت تنظیمات...");
+ try{
+  const r=await fetch(RAW+FILE+"?t="+Date.now(),{cache:"no-store"});
+  if(!r.ok)throw Error("HTTP "+r.status);
+  fill(await r.json());
+  status("تنظیمات با موفقیت دریافت شد.");
+ }catch(e){status("دریافت ناموفق: "+e.message)}
 }
-function encodeBase64(text){
-  const bytes=new TextEncoder().encode(text);
-  let binary="";
-  bytes.forEach(b=>binary+=String.fromCharCode(b));
-  return btoa(binary);
+function encodeBytes(bytes){
+ let binary="";
+ for(let i=0;i<bytes.length;i+=0x8000)
+  binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+ return btoa(binary);
+}
+async function uploadAdImage(){
+ if(!token()){status("ابتدا توکن GitHub را وارد کن.");return}
+ const file=document.getElementById("adFile").files[0];
+ if(!file){status("ابتدا عکس تبلیغ را انتخاب کن.");return}
+ if(file.size>5*1024*1024){status("حجم عکس باید کمتر از ۵ مگابایت باشد.");return}
+ const ext=(file.name.split(".").pop()||"").toLowerCase();
+ if(!["jpg","jpeg","png","webp"].includes(ext)){status("فرمت عکس معتبر نیست.");return}
+ status("در حال آپلود عکس در GitHub...");
+ try{
+  const path="ads/ad-current."+ext;
+  const url=API+path;
+  const old=await fetch(url+"?ref="+BRANCH,{headers:headers()});
+  let sha;
+  if(old.ok)sha=(await old.json()).sha;
+  else if(old.status!==404)throw Error("بررسی فایل ناموفق: HTTP "+old.status);
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  const body={message:"Update KianNet advertisement image",content:encodeBytes(bytes),branch:BRANCH};
+  if(sha)body.sha=sha;
+  const put=await fetch(url,{
+   method:"PUT",
+   headers:{...headers(),"Content-Type":"application/json"},
+   body:JSON.stringify(body)
+  });
+  const result=await put.json();
+  if(!put.ok)throw Error(result.message||"HTTP "+put.status);
+  const imageUrl=RAW+path+"?v="+Date.now();
+  document.getElementById("adImageUrl").value=imageUrl;
+  const img=document.getElementById("preview");
+  img.src=imageUrl;img.style.display="block";
+  status("عکس با موفقیت در GitHub آپلود شد. حالا تنظیمات را ذخیره کن.");
+ }catch(e){status("آپلود ناموفق: "+e.message)}
 }
 async function savePolicy(){
-  if(!token()){status("ابتدا توکن GitHub را وارد کن.");return}
-  const min=Number(document.getElementById("minVersionCode").value);
-  if(!Number.isInteger(min)||min<0){status("Version Code معتبر نیست.");return}
-  const updateUrl=document.getElementById("updateUrl").value.trim();
-  if(updateUrl&&!updateUrl.startsWith("https://")){status("لینک به‌روزرسانی باید HTTPS باشد.");return}
-
-  const policy={
-    enabled:document.getElementById("enabled").checked,
-    maintenance:document.getElementById("maintenance").checked,
-    blocked:document.getElementById("blocked").checked,
-    minVersionCode:min,
-    latestVersionName:document.getElementById("latestVersionName").value.trim(),
-    updateUrl,
-    message:document.getElementById("message").value.trim()
-  };
-  status("در حال بررسی فایل GitHub...");
-  try{
-    const get=await fetch(API+"?ref="+BRANCH,{headers:headers(),cache:"no-store"});
-    if(!get.ok)throw Error("خواندن فایل ناموفق بود: HTTP "+get.status);
-    const old=await get.json();
-    policy.updatedAt=new Date().toISOString();
-    const put=await fetch(API,{
-      method:"PUT",
-      headers:{...headers(),"Content-Type":"application/json"},
-      body:JSON.stringify({
-        message:"Update KianNet policy from admin panel",
-        content:encodeBase64(JSON.stringify(policy,null,2)+"\n"),
-        sha:old.sha,
-        branch:BRANCH
-      })
-    });
-    const result=await put.json();
-    if(!put.ok)throw Error(result.message||"HTTP "+put.status);
-    status("تنظیمات با موفقیت در GitHub ذخیره شد. چند لحظه برای انتشار فایل صبر کن.");
-  }catch(e){status("ذخیره ناموفق: "+e.message)}
+ if(!token()){status("ابتدا توکن GitHub را وارد کن.");return}
+ const min=Number(document.getElementById("minVersionCode").value);
+ const duration=Number(document.getElementById("adDurationSeconds").value);
+ if(!Number.isInteger(min)||min<0){status("Version Code معتبر نیست.");return}
+ if(!Number.isInteger(duration)||duration<1||duration>60){status("تایمر باید بین ۱ تا ۶۰ ثانیه باشد.");return}
+ const updateUrl=document.getElementById("updateUrl").value.trim();
+ if(updateUrl&&!updateUrl.startsWith("https://")){status("لینک به‌روزرسانی باید HTTPS باشد.");return}
+ const policy={
+  enabled:document.getElementById("enabled").checked,
+  maintenance:document.getElementById("maintenance").checked,
+  blocked:document.getElementById("blocked").checked,
+  minVersionCode:min,
+  latestVersionName:document.getElementById("latestVersionName").value.trim(),
+  updateUrl,
+  message:document.getElementById("message").value.trim(),
+  adEnabled:document.getElementById("adEnabled").checked,
+  adText:document.getElementById("adText").value.trim(),
+  adImageUrl:document.getElementById("adImageUrl").value.trim(),
+  adDurationSeconds:duration,
+  updatedAt:new Date().toISOString()
+ };
+ status("در حال ذخیره تنظیمات در GitHub...");
+ try{
+  const get=await fetch(API+FILE+"?ref="+BRANCH,{headers:headers(),cache:"no-store"});
+  if(!get.ok)throw Error("خواندن فایل ناموفق: HTTP "+get.status);
+  const old=await get.json();
+  const put=await fetch(API+FILE,{
+   method:"PUT",
+   headers:{...headers(),"Content-Type":"application/json"},
+   body:JSON.stringify({
+    message:"Update KianNet policy and advertisement",
+    content:btoa(unescape(encodeURIComponent(JSON.stringify(policy,null,2)+"\n"))),
+    sha:old.sha,branch:BRANCH
+   })
+  });
+  const result=await put.json();
+  if(!put.ok)throw Error(result.message||"HTTP "+put.status);
+  status("تنظیمات و تبلیغ با موفقیت در GitHub ذخیره شد.");
+ }catch(e){status("ذخیره ناموفق: "+e.message)}
 }
 </script>
 </body>
