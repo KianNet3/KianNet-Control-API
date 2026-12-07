@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080808">
+<title>KianNet | مدیریت</title>
+<style>
+:root{color-scheme:dark;--bg:#080808;--panel:#111214;--panel2:#17191c;--line:#292c30;--text:#f5f5f5;--muted:#9a9da3;--orange:#ff8500;--green:#32c879;--red:#ff5e5e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Tahoma,Arial,sans-serif;min-height:100vh}
+button,input,textarea,select{font:inherit}button{cursor:pointer;border:0;border-radius:10px;padding:12px 16px;font-weight:700}
+.app{display:grid;grid-template-columns:245px 1fr;min-height:100vh}.side{background:#0d0e10;border-left:1px solid var(--line);padding:22px 15px;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:12px;padding:4px 8px 25px}.logo{width:42px;height:42px;border-radius:13px;background:var(--orange);color:#080808;display:grid;place-items:center;font-size:26px;font-weight:900}.brand b{font-size:18px}.brand small{display:block;color:var(--muted);font-size:11px;margin-top:5px}
+.nav{display:grid;gap:7px}.nav button{background:transparent;color:#b9bbc0;text-align:right;font-weight:500;display:flex;align-items:center;gap:12px}.nav button.active,.nav button:hover{background:#24180d;color:#ffad4b}.nav span{width:22px;text-align:center}
+.sidefoot{position:absolute;bottom:20px;right:18px;left:18px;color:var(--muted);font-size:11px;line-height:2}
+main{padding:28px;max-width:1450px;width:100%;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:25px}.top h1{font-size:23px;margin:0 0 7px}.top p{margin:0;color:var(--muted);font-size:12px}.pill{border:1px solid var(--line);border-radius:30px;padding:8px 12px;color:var(--muted);font-size:11px}
+.page{display:none}.page.active{display:block}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:19px;margin-bottom:15px}.stat{min-height:125px}.stat .k{color:var(--muted);font-size:12px}.stat strong{display:block;font-size:27px;margin:15px 0 6px}.stat small{color:var(--muted);font-size:11px}.section-title{font-size:16px;margin:0 0 17px}.muted{color:var(--muted);font-size:12px;line-height:2}.notice{border:1px solid #67400f;background:#21170b;color:#ffbf78;padding:13px 15px;border-radius:11px;font-size:12px;line-height:2;margin-bottom:15px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}.field{margin:13px 0}.field label{display:block;font-size:12px;color:#c5c6ca;margin-bottom:8px}.field input,.field textarea,.field select{width:100%;background:#090a0b;border:1px solid #303338;border-radius:9px;color:var(--text);padding:12px;outline:none}.field input:focus,.field textarea:focus{border-color:var(--orange)}textarea{min-height:95px;resize:vertical}.check{display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-bottom:1px solid var(--line);font-size:13px}.check input{width:19px;height:19px;accent-color:var(--orange)}.primary{background:var(--orange);color:#111}.secondary{background:#25282c;color:#eee}.danger{background:#3a1717;color:#ff9a9a}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:17px}.status{font-size:12px;color:var(--muted);margin-top:12px;min-height:22px}.preview{max-width:100%;max-height:230px;display:none;border-radius:10px;margin-top:12px}.login{max-width:460px;margin:8vh auto}.login .logo{margin-bottom:18px}.hidden{display:none!important}.tag{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:5px 9px;color:var(--muted);font-size:10px}.bar{height:8px;background:#282b2f;border-radius:10px;overflow:hidden;margin-top:12px}.bar i{display:block;height:100%;width:0;background:var(--orange)}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:12px}td,th{text-align:right;padding:12px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:500}
+@media(max-width:900px){.app{grid-template-columns:1fr}.side{height:auto;position:relative;padding:12px}.brand{padding-bottom:12px}.nav{display:flex;overflow:auto}.nav button{white-space:nowrap}.sidefoot{display:none}main{padding:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.row{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}.grid{gap:9px}.card{padding:15px}.stat strong{font-size:23px}}
+</style>
+</head>
+<body>
+<section id="loginView" class="login card">
+ <div class="logo">K</div><h1>ورود به مدیریت KianNet</h1>
+ <p class="muted">این پنل خصوصی است و فقط مدیر اصلی باید به آن دسترسی داشته باشد.</p>
+ <div class="field"><label>آدرس API</label><input id="apiBase" type="url" placeholder="https://your-worker.workers.dev"></div>
+ <div class="field"><label>رمز مدیریت</label><input id="adminToken" type="password" autocomplete="current-password" placeholder="ADMIN_TOKEN"></div>
+ <button class="primary" style="width:100%" onclick="login()">ورود امن</button>
+ <div id="loginStatus" class="status"></div>
+</section>
+<div id="appView" class="app hidden">
+ <aside class="side">
+  <div class="brand"><div class="logo">K</div><div><b>KianNet</b><small>CONTROL CENTER · 2.4.5</small></div></div>
+  <nav class="nav">
+   <button class="active" data-page="dashboard"><span>▦</span>داشبورد</button>
+   <button data-page="app"><span>◉</span>کنترل برنامه</button>
+   <button data-page="ads"><span>▣</span>تبلیغات</button>
+   <button data-page="users"><span>♙</span>کاربران و دستگاه‌ها</button>
+   <button data-page="stats"><span>⌁</span>آمار و گزارش‌ها</button>
+   <button data-page="settings"><span>⚙</span>تنظیمات</button>
+  </nav>
+  <div class="sidefoot">KianNet Admin<br><span id="connectionState">متصل نیست</span><br><a href="#" onclick="logout();return false" style="color:#ffad4b">خروج از پنل</a></div>
+ </aside>
+ <main>
+  <div class="top"><div><h1 id="pageTitle">داشبورد</h1><p>مدیریت مرکزی اپلیکیشن KianNet VPN</p></div><div class="pill">نسخه هدف: 2.4.5</div></div>
+  <section id="dashboard" class="page active">
+   <div class="grid">
+    <div class="card stat"><span class="k">کاربران فعال</span><strong>---</strong><small>پس از اتصال نسخه 2.4.5</small></div>
+    <div class="card stat"><span class="k">دستگاه‌های ثبت‌شده</span><strong>---</strong><small>نیازمند ثبت امن دستگاه</small></div>
+    <div class="card stat"><span class="k">اتصال‌های امروز</span><strong>---</strong><small>نیازمند ارسال رویداد از برنامه</small></div>
+    <div class="card stat"><span class="k">نصب‌های جدید</span><strong>---</strong><small>آمار نصب واقعی با ثبت دستگاه</small></div>
+   </div>
+   <div class="notice">بخش آمار عمداً عدد حدسی نمایش نمی‌دهد. برای شمارش واقعی کاربران و دستگاه‌ها باید برنامه نسخه 2.4.5 به API متصل شود.</div>
+   <div class="card"><h2 class="section-title">وضعیت فعلی برنامه</h2><div id="overviewStatus" class="muted">برای دریافت وضعیت، تنظیمات را بارگذاری کن.</div><div class="bar"><i id="appBar"></i></div></div>
+   <div class="card"><h2 class="section-title">دسترسی سریع</h2><div class="actions"><button class="secondary" onclick="showPage('app')">کنترل برنامه</button><button class="secondary" onclick="showPage('ads')">ساخت تبلیغ</button><button class="secondary" onclick="refreshPolicy()">بازخوانی وضعیت</button></div></div>
+  </section>
+  <section id="app" class="page">
+   <div class="card"><h2 class="section-title">کنترل و وضعیت برنامه</h2>
+    <div class="check"><span>فعال بودن برنامه</span><input id="enabled" type="checkbox"></div>
+    <div class="check"><span>حالت تعمیر و نگهداری</span><input id="maintenance" type="checkbox"></div>
+    <div class="check"><span>مسدودسازی کلی دسترسی</span><input id="blocked" type="checkbox"></div>
+    <div class="field"><label>پیام هنگام غیرفعال بودن یا تعمیرات</label><textarea id="message"></textarea></div>
+    <div class="actions"><button class="primary" onclick="savePolicy()">ذخیره تغییرات</button><button class="secondary" onclick="refreshPolicy()">بازخوانی</button></div><div id="appStatus" class="status"></div>
+   </div>
+  </section>
+  <section id="ads" class="page">
+   <div class="card"><h2 class="section-title">مدیریت تبلیغات تصویری و متنی</h2>
+    <div class="check"><span>فعال بودن تبلیغ</span><input id="adEnabled" type="checkbox"></div>
+    <div class="field"><label>عنوان تبلیغ</label><input id="adTitle" maxlength="90" placeholder="عنوان تبلیغ"></div>
+    <div class="field"><label>متن تبلیغ</label><textarea id="adText" placeholder="متن تبلیغ را بنویس..."></textarea></div>
+    <div class="field"><label>تصویر تبلیغ (آپلود پس از راه‌اندازی فضای فایل)</label><input id="adFile" type="file" accept="image/png,image/jpeg,image/webp"><img id="adPreview" class="preview" alt="پیش‌نمایش تبلیغ"><div class="muted">فعلاً می‌توانی لینک مستقیم تصویر HTTPS را وارد کنی. آپلود مستقیم پس از تنظیم فضای ذخیره‌سازی فعال می‌شود.</div></div>
+    <div class="field"><label>لینک تصویر HTTPS</label><input id="adImageUrl" type="url" placeholder="https://..."></div>
+    <div class="row">
+     <div class="field"><label>مدت نمایش هر بار (ثانیه)</label><input id="adDurationSeconds" type="number" min="1" max="120" value="6"></div>
+     <div class="field"><label>اولویت نمایش</label><select id="adPriority"><option value="1">عادی</option><option value="2">بالا</option><option value="3">بسیار بالا</option></select></div>
+    </div>
+    <div class="row">
+     <div class="field"><label>شروع تبلیغ</label><input id="adStartsAt" type="datetime-local"></div>
+     <div class="field"><label>پایان تبلیغ</label><input id="adEndsAt" type="datetime-local"></div>
+    </div>
+    <div class="actions"><button class="primary" onclick="savePolicy()">ذخیره تبلیغ</button><button class="secondary" onclick="refreshPolicy()">بازخوانی تبلیغ</button></div><div id="adStatus" class="status"></div>
+   </div>
+  </section>
+  <section id="users" class="page">
+   <div class="card"><h2 class="section-title">کاربران و دستگاه‌ها</h2><div class="notice">این بخش تا زمان اضافه شدن ثبت شناسه نصب و ارسال heartbeat از برنامه، داده واقعی ندارد.</div><div class="tablewrap"><table><thead><tr><th>شناسه ناشناس</th><th>دستگاه‌ها</th><th>آخرین فعالیت</th><th>وضعیت</th></tr></thead><tbody><tr><td colspan="4" class="muted">هنوز داده‌ای از اپلیکیشن دریافت نشده است.</td></tr></tbody></table></div></div>
+  </section>
+  <section id="stats" class="page">
+   <div class="card"><h2 class="section-title">آمار و گزارش‌ها</h2><p class="muted">آمار اتصال‌ها، کاربران روزانه، نسخه‌های نصب‌شده و خطاها بعد از اتصال telemetry در نسخه 2.4.5 نمایش داده می‌شوند.</p><span class="tag">در انتظار اتصال برنامه</span></div>
+  </section>
+  <section id="settings" class="page">
+   <div class="card"><h2 class="section-title">نسخه و به‌روزرسانی</h2>
+    <div class="field"><label>آخرین نسخه</label><input id="latestVersionName" value="2.4.5"></div>
+    <div class="field"><label>حداقل Version Code مجاز</label><input id="minVersionCode" type="number" min="0" value="0"></div>
+    <div class="field"><label>لینک دریافت نسخه جدید</label><input id="updateUrl" type="url" placeholder="https://..."></div>
+    <div class="actions"><button class="primary" onclick="savePolicy()">ذخیره تنظیمات</button></div><div id="settingsStatus" class="status"></div>
+   </div>
+   <div class="card"><h2 class="section-title">اتصال پنل</h2><div class="field"><label>آدرس API</label><input id="apiBaseEdit" type="url"></div><button class="secondary" onclick="changeApi()">تغییر آدرس API</button></div>
+  </section>
+ </main>
+</div>
+<script>
+let API_BASE="",ADMIN_TOKEN="",policySha=null;
+const $=id=>document.getElementById(id);
+function setStatus(id,msg){$(id).textContent=msg}
+function headers(){return {"Content-Type":"application/json","Authorization":"Bearer "+ADMIN_TOKEN}}
+async function login(){
+ API_BASE=$("apiBase").value.trim().replace(/\/+$/,"");ADMIN_TOKEN=$("adminToken").value.trim();
+ if(!/^https:\/\//.test(API_BASE)||!ADMIN_TOKEN){setStatus("loginStatus","آدرس HTTPS و رمز مدیریت را وارد کن.");return}
+ setStatus("loginStatus","در حال بررسی دسترسی...");
+ try{const r=await fetch(API_BASE+"/admin/policy",{headers:headers()});if(!r.ok)throw Error("پاسخ سرور: "+r.status);const p=await r.json();$("loginView").classList.add("hidden");$("appView").classList.remove("hidden");$("apiBaseEdit").value=API_BASE;$("connectionState").textContent="اتصال برقرار است";fillPolicy(p);setStatus("appStatus","اتصال برقرار شد.");}
+ catch(e){setStatus("loginStatus","ورود ناموفق: "+e.message+" | اگر مسیر /admin/policy آماده نیست، باید API به‌روزرسانی شود.")}
+}
+function logout(){ADMIN_TOKEN="";API_BASE="";$("appView").classList.add("hidden");$("loginView").classList.remove("hidden");$("adminToken").value=""}
+function changeApi(){const v=$("apiBaseEdit").value.trim().replace(/\/+$/,"");if(!/^https:\/\//.test(v)){alert("آدرس باید HTTPS باشد.");return}API_BASE=v;refreshPolicy()}
+function showPage(id){document.querySelectorAll(".page").forEach(x=>x.classList.remove("active"));$(id).classList.add("active");document.querySelectorAll(".nav button").forEach(x=>x.classList.toggle("active",x.dataset.page===id));$("pageTitle").textContent=({dashboard:"داشبورد",app:"کنترل برنامه",ads:"تبلیغات",users:"کاربران و دستگاه‌ها",stats:"آمار و گزارش‌ها",settings:"تنظیمات"})[id]}
+document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
+function fillPolicy(p){
+ ["enabled","maintenance","blocked","adEnabled"].forEach(k=>$(k).checked=p[k]===true);
+ ["message","adTitle","adText","adImageUrl","adDurationSeconds","adPriority","adStartsAt","adEndsAt","latestVersionName","minVersionCode","updateUrl"].forEach(k=>{if(p[k]!==undefined&&p[k]!==null)$(k).value=p[k]});
+ if(p.adImageUrl){$("adPreview").src=p.adImageUrl;$("adPreview").style.display="block"}
+ $("overviewStatus").textContent="برنامه: "+(p.enabled?"فعال":"غیرفعال")+" | تعمیرات: "+(p.maintenance?"روشن":"خاموش")+" | تبلیغ: "+(p.adEnabled?"فعال":"غیرفعال");
+ $("appBar").style.width=p.enabled?"100%":"0%";
+}
+async function refreshPolicy(){
+ setStatus("appStatus","در حال دریافت...");
+ try{const r=await fetch(API_BASE+"/admin/policy",{headers:headers(),cache:"no-store"});if(!r.ok)throw Error("HTTP "+r.status);fillPolicy(await r.json());setStatus("appStatus","تنظیمات دریافت شد.");setStatus("adStatus","اطلاعات تبلیغ به‌روزرسانی شد.");}
+ catch(e){setStatus("appStatus","خطا: "+e.message)}
+}
+function getPolicy(){
+ const duration=Number($("adDurationSeconds").value),min=Number($("minVersionCode").value);
+ if(!Number.isInteger(duration)||duration<1||duration>120)throw Error("مدت نمایش باید بین ۱ تا ۱۲۰ ثانیه باشد.");
+ if(!Number.isInteger(min)||min<0)throw Error("Version Code معتبر نیست.");
+ const updateUrl=$("updateUrl").value.trim(),adImageUrl=$("adImageUrl").value.trim();
+ if(updateUrl&&!updateUrl.startsWith("https://"))throw Error("لینک به‌روزرسانی باید HTTPS باشد.");
+ if(adImageUrl&&!adImageUrl.startsWith("https://"))throw Error("لینک تصویر باید HTTPS باشد.");
+ return {enabled:$("enabled").checked,maintenance:$("maintenance").checked,blocked:$("blocked").checked,message:$("message").value.trim(),latestVersionName:$("latestVersionName").value.trim()||"2.4.5",minVersionCode:min,updateUrl,adEnabled:$("adEnabled").checked,adTitle:$("adTitle").value.trim(),adText:$("adText").value.trim(),adImageUrl,adDurationSeconds:duration,adPriority:Number($("adPriority").value),adStartsAt:$("adStartsAt").value,adEndsAt:$("adEndsAt").value};
+}
+async function savePolicy(){
+ let p;try{p=getPolicy()}catch(e){setStatus("appStatus",e.message);setStatus("adStatus",e.message);return}
+ setStatus("appStatus","در حال ذخیره...");setStatus("adStatus","در حال ذخیره...");
+ try{const r=await fetch(API_BASE+"/admin/policy",{method:"POST",headers:headers(),body:JSON.stringify(p)});const out=await r.json();if(!r.ok)throw Error(out.error||"HTTP "+r.status);fillPolicy(out.policy||p);setStatus("appStatus","تغییرات با موفقیت ذخیره شد.");setStatus("adStatus","تبلیغ با موفقیت ذخیره شد.");setStatus("settingsStatus","تنظیمات ذخیره شد.");}
+ catch(e){setStatus("appStatus","ذخیره ناموفق: "+e.message);setStatus("adStatus","ذخیره ناموفق: "+e.message)}
+}
+$("adFile").addEventListener("change",()=>{const f=$("adFile").files[0];if(!f)return;if(f.size>5*1024*1024){setStatus("adStatus","حجم تصویر نباید بیشتر از ۵ مگابایت باشد.");return}const u=URL.createObjectURL(f);$("adPreview").src=u;$("adPreview").style.display="block";setStatus("adStatus","پیش‌نمایش آماده است. برای انتشار، ابتدا تصویر را روی فضای HTTPS بارگذاری و لینک آن را وارد کن.")});
+</script>
+</body>
+</html>
