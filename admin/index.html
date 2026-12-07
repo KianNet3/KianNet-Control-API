@@ -69,7 +69,7 @@ main{padding:28px;max-width:1450px;width:100%;margin:auto}.top{display:flex;just
     <div class="check"><span>فعال بودن تبلیغ</span><input id="adEnabled" type="checkbox"></div>
     <div class="field"><label>عنوان تبلیغ</label><input id="adTitle" maxlength="90" placeholder="عنوان تبلیغ"></div>
     <div class="field"><label>متن تبلیغ</label><textarea id="adText" placeholder="متن تبلیغ را بنویس..."></textarea></div>
-    <div class="field"><label>تصویر تبلیغ (آپلود پس از راه‌اندازی فضای فایل)</label><input id="adFile" type="file" accept="image/png,image/jpeg,image/webp"><img id="adPreview" class="preview" alt="پیش‌نمایش تبلیغ"><div class="muted">فعلاً می‌توانی لینک مستقیم تصویر HTTPS را وارد کنی. آپلود مستقیم پس از تنظیم فضای ذخیره‌سازی فعال می‌شود.</div></div>
+    <div class="field"><label>تصویر تبلیغ (آپلود پس از راه‌اندازی فضای فایل)</label><input id="adFile" type="file" accept="image/png,image/jpeg,image/webp"><button class="secondary" type="button" onclick="uploadAdImage()">آپلود تصویر در فضای امن KianNet</button><img id="adPreview" class="preview" alt="پیش‌نمایش تبلیغ"><div class="muted">فعلاً می‌توانی لینک مستقیم تصویر HTTPS را وارد کنی. آپلود مستقیم پس از تنظیم فضای ذخیره‌سازی فعال می‌شود.</div></div>
     <div class="field"><label>لینک تصویر HTTPS</label><input id="adImageUrl" type="url" placeholder="https://..."></div>
     <div class="row">
      <div class="field"><label>مدت نمایش هر بار (ثانیه)</label><input id="adDurationSeconds" type="number" min="1" max="120" value="6"></div>
@@ -115,9 +115,12 @@ function logout(){ADMIN_TOKEN="";API_BASE="";$("appView").classList.add("hidden"
 function changeApi(){const v=$("apiBaseEdit").value.trim().replace(/\/+$/,"");if(!/^https:\/\//.test(v)){alert("آدرس باید HTTPS باشد.");return}API_BASE=v;refreshPolicy()}
 function showPage(id){document.querySelectorAll(".page").forEach(x=>x.classList.remove("active"));$(id).classList.add("active");document.querySelectorAll(".nav button").forEach(x=>x.classList.toggle("active",x.dataset.page===id));$("pageTitle").textContent=({dashboard:"داشبورد",app:"کنترل برنامه",ads:"تبلیغات",users:"کاربران و دستگاه‌ها",stats:"آمار و گزارش‌ها",settings:"تنظیمات"})[id]}
 document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
+function toLocalDateTime(v){if(!v)return "";const d=new Date(v);if(Number.isNaN(d.getTime()))return "";const z=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())+"T"+z(d.getHours())+":"+z(d.getMinutes())}
+function toIsoDateTime(v){return v?new Date(v).toISOString():""}
 function fillPolicy(p){
  ["enabled","maintenance","blocked","adEnabled"].forEach(k=>$(k).checked=p[k]===true);
- ["message","adTitle","adText","adImageUrl","adDurationSeconds","adPriority","adStartsAt","adEndsAt","latestVersionName","minVersionCode","updateUrl"].forEach(k=>{if(p[k]!==undefined&&p[k]!==null)$(k).value=p[k]});
+ ["message","adTitle","adText","adImageUrl","adDurationSeconds","adPriority","latestVersionName","minVersionCode","updateUrl"].forEach(k=>{if(p[k]!==undefined&&p[k]!==null)$(k).value=p[k]});
+ $("adStartsAt").value=toLocalDateTime(p.adStartsAt);$("adEndsAt").value=toLocalDateTime(p.adEndsAt);
  if(p.adImageUrl){$("adPreview").src=p.adImageUrl;$("adPreview").style.display="block"}
  $("overviewStatus").textContent="برنامه: "+(p.enabled?"فعال":"غیرفعال")+" | تعمیرات: "+(p.maintenance?"روشن":"خاموش")+" | تبلیغ: "+(p.adEnabled?"فعال":"غیرفعال");
  $("appBar").style.width=p.enabled?"100%":"0%";
@@ -134,8 +137,24 @@ function getPolicy(){
  const updateUrl=$("updateUrl").value.trim(),adImageUrl=$("adImageUrl").value.trim();
  if(updateUrl&&!updateUrl.startsWith("https://"))throw Error("لینک به‌روزرسانی باید HTTPS باشد.");
  if(adImageUrl&&!adImageUrl.startsWith("https://"))throw Error("لینک تصویر باید HTTPS باشد.");
- return {enabled:$("enabled").checked,maintenance:$("maintenance").checked,blocked:$("blocked").checked,message:$("message").value.trim(),latestVersionName:$("latestVersionName").value.trim()||"2.4.5",minVersionCode:min,updateUrl,adEnabled:$("adEnabled").checked,adTitle:$("adTitle").value.trim(),adText:$("adText").value.trim(),adImageUrl,adDurationSeconds:duration,adPriority:Number($("adPriority").value),adStartsAt:$("adStartsAt").value,adEndsAt:$("adEndsAt").value};
+ return {enabled:$("enabled").checked,maintenance:$("maintenance").checked,blocked:$("blocked").checked,message:$("message").value.trim(),latestVersionName:$("latestVersionName").value.trim()||"2.4.5",minVersionCode:min,updateUrl,adEnabled:$("adEnabled").checked,adTitle:$("adTitle").value.trim(),adText:$("adText").value.trim(),adImageUrl,adDurationSeconds:duration,adPriority:Number($("adPriority").value),adStartsAt:toIsoDateTime($("adStartsAt").value),adEndsAt:toIsoDateTime($("adEndsAt").value)};
 }
+
+async function uploadAdImage(){
+ const file=$("adFile").files[0];
+ if(!file){setStatus("adStatus","ابتدا تصویر را انتخاب کن.");return}
+ if(file.size<1||file.size>5*1024*1024){setStatus("adStatus","حجم تصویر باید حداکثر ۵ مگابایت باشد.");return}
+ if(!["image/jpeg","image/png","image/webp"].includes(file.type)){setStatus("adStatus","فقط JPG، PNG و WebP پشتیبانی می‌شوند.");return}
+ const form=new FormData();form.append("image",file);
+ setStatus("adStatus","در حال آپلود تصویر...");
+ try{
+  const r=await fetch(API_BASE+"/admin/upload-ad",{method:"POST",headers:{"Authorization":"Bearer "+ADMIN_TOKEN},body:form});
+  const out=await r.json();if(!r.ok)throw Error(out.detail||out.error||("HTTP "+r.status));
+  $("adImageUrl").value=out.imageUrl;$("adPreview").src=out.imageUrl;$("adPreview").style.display="block";
+  setStatus("adStatus","تصویر آپلود شد. حالا «ذخیره تبلیغ» را بزن.");
+ }catch(e){setStatus("adStatus","آپلود انجام نشد: "+e.message)}
+}
+
 async function savePolicy(){
  let p;try{p=getPolicy()}catch(e){setStatus("appStatus",e.message);setStatus("adStatus",e.message);return}
  setStatus("appStatus","در حال ذخیره...");setStatus("adStatus","در حال ذخیره...");
