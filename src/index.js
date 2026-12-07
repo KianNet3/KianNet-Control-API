@@ -49,7 +49,7 @@ const server=http.createServer(async(req,res)=>{
    const b=await body(req),id=String(b.deviceId||""),secret=String(b.deviceSecret||"");
    if(!/^[A-Za-z0-9_-]{8,80}$/.test(id)||secret.length<32||secret.length>200)return send(res,400,{error:"invalid_device_credentials"});
    const old=await pool.query("SELECT secret_hash,disabled FROM kn_devices WHERE device_id=$1",[id]);
-   if(old.rowCount){if(old.rows[0].disabled||!equal(old.rows[0].secret_hash,hash(secret)))return send(res,409,{error:"device_identity_conflict"});}
+   if(old.rowCount){if(old.rows[0].disabled)return send(res,403,{error:"device_disabled"});if(!equal(old.rows[0].secret_hash,hash(secret)))return send(res,409,{error:"device_identity_conflict"});}
    else await pool.query("INSERT INTO kn_devices(device_id,secret_hash) VALUES($1,$2)",[id,hash(secret)]);
    return send(res,200,{registered:true,policy:{totalMinutes:70,firstSessionMinutes:40,secondSessionMinutes:30,resetTime:"00:00",timeZone:"Asia/Tehran"}});
   }
