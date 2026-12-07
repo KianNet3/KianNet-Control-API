@@ -113,6 +113,52 @@ export default {
       }
     }
 
+
+    if (url.pathname === "/admin/upload-ad" && request.method === "POST") {
+      if (!isAdmin(request, env)) return json({ error: "unauthorized" }, 401);
+      if (!env.ASSETS) return json({ error: "storage_not_configured", detail: "Create the kiannet-assets R2 bucket and bind it as ASSETS." }, 503);
+      try {
+        const form = await request.formData();
+        const file = form.get("image");
+        if (!file || typeof file.arrayBuffer !== "function") {
+          return json({ error: "image_required" }, 400);
+        }
+        if (file.size < 1 || file.size > 5 * 1024 * 1024) {
+          return json({ error: "image_size_invalid" }, 400);
+        }
+        const allowed = {
+          "image/jpeg": "jpg",
+          "image/png": "png",
+          "image/webp": "webp"
+        };
+        const extension = allowed[file.type];
+        if (!extension) return json({ error: "image_type_invalid" }, 415);
+        const key = `ads/${crypto.randomUUID()}.${extension}`;
+        await env.ASSETS.put(key, await file.arrayBuffer(), {
+          httpMetadata: {
+            contentType: file.type,
+            cacheControl: "public, max-age=86400"
+          }
+        });
+        return json({ success: true, key, imageUrl: `${url.origin}/ad-image/${key}` });
+      } catch {
+        return json({ error: "image_upload_failed" }, 500);
+      }
+    }
+
+    if (url.pathname.startsWith("/ad-image/") && request.method === "GET") {
+      if (!env.ASSETS) return json({ error: "storage_not_configured" }, 503);
+      const key = url.pathname.slice("/ad-image/".length);
+      if (!key.startsWith("ads/") || key.includes("..")) return json({ error: "not_found" }, 404);
+      const object = await env.ASSETS.get(key);
+      if (!object) return json({ error: "not_found" }, 404);
+      const responseHeaders = new Headers(headers);
+      object.writeHttpMetadata(responseHeaders);
+      responseHeaders.set("Cache-Control", "public, max-age=86400");
+      responseHeaders.set("ETag", object.httpEtag);
+      return new Response(object.body, { headers: responseHeaders });
+    }
+
     if (url.pathname === "/admin/policy" && request.method === "GET") {
       if (!isAdmin(request, env)) return json({ error: "unauthorized" }, 401);
       try {
