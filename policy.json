@@ -3,12 +3,16 @@
   "maintenance": false,
   "blocked": false,
   "minVersionCode": 0,
-  "latestVersionName": "2.4.3",
+  "latestVersionName": "2.4.5",
   "updateUrl": "",
   "message": "درحال تست پنل مدیریت\nلطفاً کمی صبور باشید. سرویس به‌زودی دوباره در دسترس قرار می‌گیرد.",
   "adEnabled": false,
   "adText": "🟠 KianNet | پیشنهاد ویژه\n\nاتصال سریع و پایدار با سرویس‌های اختصاصی کیان‌نت ⚡\n\n🔒 کانفیگ اختصاصی\n📡 پشتیبانی ۲۴ ساعته\n🎁 تست رایگان\n\n📲 ورود به کانال:\nhttps://t.me/kian_Net1",
   "adImageUrl": "",
   "adDurationSeconds": 6,
-  "updatedAt": "2026-12-05T10:40:25.643Z"
+  "updatedAt": "2026-12-05T10:40:25.643Z",
+  "adTitle": "",
+  "adPriority": 1,
+  "adStartsAt": "",
+  "adEndsAt": ""
 }
