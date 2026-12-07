@@ -1,5 +1,9 @@
 {
-  "devDependencies": {
-    "wrangler": "^4.170.0"
-  }
+  "name": "kiannet-stage5-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node src/index.js", "test": "node --test" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "pg": "^8.16.3" }
 }
