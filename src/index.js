@@ -71,6 +71,10 @@ const server=http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS"){res.writeHead(204,CORS);return res.end();}
  const url=new URL(req.url,"http://localhost");
  try{
+  if(url.pathname.startsWith("/v1/")){
+   const appVersion=Number(req.headers["x-kiannet-version-code"]),minimum=Number(policy.minVersionCode||0);
+   if(!Number.isInteger(appVersion)||appVersion<minimum)return send(res,426,{error:"app_update_required",minVersionCode:minimum,latestVersionName:policy.latestVersionName||"2.4.5",updateUrl:policy.updateUrl||"https://t.me/kian_Net1",message:policy.message||"لطفاً کیان‌نت را به آخرین نسخه به‌روزرسانی کنید."});
+  }
   if(req.method==="GET"&&url.pathname==="/health")return send(res,200,{ok:true,service:"kiannet-stage5",policyLoadedAt:policyLoadedAt?new Date(policyLoadedAt).toISOString():null,quota:{enabled:!!policy.freeQuotaEnabled,totalMinutes:Math.floor(totalMs()/60000),firstSessionMinutes:Math.floor(firstMs()/60000),secondSessionMinutes:Math.floor((totalMs()-firstMs())/60000)}});
   if(req.method==="GET"&&url.pathname==="/v1/policy")return send(res,200,{...policy,policyLoadedAt:policyLoadedAt?new Date(policyLoadedAt).toISOString():null});
   if(req.method==="POST"&&url.pathname==="/v1/register"){
