@@ -57,14 +57,14 @@ const server=http.createServer(async(req,res)=>{
    const a=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);
    if(a.rowCount){const s=a.rows[0];if(Date.now()-new Date(s.heartbeat_at).getTime()>STALE_MS){await charge(c,s);await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);}}
    const q=(await c.query("SELECT used_ms,session_count FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0],used=Number(q.used_ms);
-   return{enabled:true,totalMs:TOTAL_MS,usedMs:used,remainingMs:Math.max(0,TOTAL_MS-used),sessionCount:q.session_count,nextSessionMinutes:q.session_count===0?40:q.session_count===1?30:0,day:dayKey()};
+   return{enabled:true,totalMs:TOTAL_MS,usedMs:used,remainingMs:Math.max(0,TOTAL_MS-used),sessionCount:q.session_count,nextSessionMinutes:used<FIRST_MS?40:30,day:dayKey()};
   });
   if(req.method==="POST"&&url.pathname==="/v1/start")return withDevice(req,res,async(c,d)=>{
    const a=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);
    if(a.rowCount){const s=a.rows[0];if(Date.now()-new Date(s.heartbeat_at).getTime()<=STALE_MS)return{started:false,error:"already_connected"};await charge(c,s);await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);}
    const q=(await c.query("SELECT * FROM kn_devices WHERE device_id=$1 FOR UPDATE",[d.device_id])).rows[0],used=Number(q.used_ms),count=Number(q.session_count);
-   if(used>=TOTAL_MS||count>=2)return{started:false,error:"daily_quota_exhausted",remainingMs:Math.max(0,TOTAL_MS-used)};
-   const number=count+1,segment=number===1?FIRST_MS:SECOND_MS,limit=Math.min(segment,TOTAL_MS-used),id=crypto.randomUUID();
+   if(used>=TOTAL_MS)return{started:false,error:"daily_quota_exhausted",remainingMs:0};
+   const number=used<FIRST_MS?1:2,segment=number===1?FIRST_MS-used:TOTAL_MS-used,limit=Math.min(segment,TOTAL_MS-used),id=crypto.randomUUID();
    await c.query("INSERT INTO kn_sessions(session_id,device_id,session_number,limit_ms) VALUES($1,$2,$3,$4)",[id,d.device_id,number,limit]);
    await c.query("UPDATE kn_devices SET session_count=$2 WHERE device_id=$1",[d.device_id,number]);
    return{started:true,sessionId:id,sessionNumber:number,sessionLimitMs:limit,remainingMs:TOTAL_MS-used,heartbeatSeconds:20};
