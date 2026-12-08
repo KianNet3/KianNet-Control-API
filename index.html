@@ -82,10 +82,10 @@ small{color:#9ba5b5}
 </main>
 
 <script>
-const OWNER="kianshirvani88-create";
-const REPO="KianNet-Control-API";
+const OWNER="KianNet3";
+const REPO="KianNet-VPN-Admin";
 const BRANCH="main";
-const FILE="policy.json";
+const FILE="policy-2.4.5.json";
 const API=`https://api.github.com/repos/${OWNER}/${REPO}/contents/`;
 const RAW=`https://raw.githubusercontent.com/${OWNER}/${REPO}/${BRANCH}/`;
 
@@ -162,25 +162,26 @@ async function savePolicy(){
  if(!Number.isInteger(duration)||duration<1||duration>60){status("تایمر باید بین ۱ تا ۶۰ ثانیه باشد.");return}
  const updateUrl=document.getElementById("updateUrl").value.trim();
  if(updateUrl&&!updateUrl.startsWith("https://")){status("لینک به‌روزرسانی باید HTTPS باشد.");return}
- const policy={
-  enabled:document.getElementById("enabled").checked,
-  maintenance:document.getElementById("maintenance").checked,
-  blocked:document.getElementById("blocked").checked,
-  minVersionCode:min,
-  latestVersionName:document.getElementById("latestVersionName").value.trim(),
-  updateUrl,
-  message:document.getElementById("message").value.trim(),
-  adEnabled:document.getElementById("adEnabled").checked,
-  adText:document.getElementById("adText").value.trim(),
-  adImageUrl:document.getElementById("adImageUrl").value.trim(),
-  adDurationSeconds:duration,
-  updatedAt:new Date().toISOString()
- };
  status("در حال ذخیره تنظیمات در GitHub...");
  try{
   const get=await fetch(API+FILE+"?ref="+BRANCH,{headers:headers(),cache:"no-store"});
   if(!get.ok)throw Error("خواندن فایل ناموفق: HTTP "+get.status);
   const old=await get.json();
+  const policy={
+   ...old,
+   enabled:document.getElementById("enabled").checked,
+   maintenance:document.getElementById("maintenance").checked,
+   blocked:document.getElementById("blocked").checked,
+   minVersionCode:min,
+   latestVersionName:document.getElementById("latestVersionName").value.trim(),
+   updateUrl,
+   message:document.getElementById("message").value.trim(),
+   adEnabled:document.getElementById("adEnabled").checked,
+   adText:document.getElementById("adText").value.trim(),
+   adImageUrl:document.getElementById("adImageUrl").value.trim(),
+   adDurationSeconds:duration,
+   updatedAt:new Date().toISOString()
+  };
   const put=await fetch(API+FILE,{
    method:"PUT",
    headers:{...headers(),"Content-Type":"application/json"},
