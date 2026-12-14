@@ -89,7 +89,20 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==="GET"&&url.pathname==="/v1/status")return withDevice(req,res,async(c,d)=>{
    const a=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);
    let active=false;
-   if(a.rowCount){const s=a.rows[0];if(Date.now()-new Date(s.heartbeat_at).getTime()>STALE_MS){await charge(c,s);await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);}else{active=true;}}
+   if(a.rowCount){
+    const s=a.rows[0];
+    const stale=Date.now()-new Date(s.heartbeat_at).getTime()>STALE_MS;
+    // Status polling is also a server-side heartbeat: charge elapsed time on every poll
+    // instead of returning the same stale DB snapshot and resetting the phone countdown.
+    await charge(c,s);
+    const latest=(await c.query("SELECT charged_ms,limit_ms FROM kn_sessions WHERE session_id=$1",[s.session_id])).rows[0];
+    const reached=Number(latest.charged_ms)>=Number(latest.limit_ms);
+    if(stale||reached){
+     await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);
+    }else{
+     active=true;
+    }
+   }
    const q=(await c.query("SELECT used_ms,session_count FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0],used=Number(q.used_ms),total=totalMs(),first=firstMs();
    return{deviceCode:publicDeviceCode(d.device_id),enabled:!!policy.freeQuotaEnabled,totalMs:total,firstSessionMs:first,usedMs:used,remainingMs:Math.max(0,total-used),sessionCount:q.session_count,active,nextSessionMinutes:Math.floor((used<first?first-used:total-used)/60000),day:dayKey()};
   });
