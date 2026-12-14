@@ -121,7 +121,15 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==="POST"&&url.pathname==="/v1/start")return withDevice(req,res,async(c,d)=>{
    if(!policy.freeQuotaEnabled)return{started:true,unlimited:true,sessionLimitMs:0,remainingMs:totalMs()};
    const a=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);
-   if(a.rowCount){const s=a.rows[0];if(Date.now()-new Date(s.heartbeat_at).getTime()<=STALE_MS)return{started:false,error:"already_connected"};await charge(c,s);await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);}
+   if(a.rowCount){
+    const s=a.rows[0];
+    if(Date.now()-new Date(s.heartbeat_at).getTime()<=STALE_MS){
+     const q=(await c.query("SELECT used_ms FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0];
+     return{started:true,resumed:true,sessionId:s.session_id,sessionNumber:s.session_number,sessionLimitMs:s.limit_ms,totalMs:totalMs(),usedMs:Number(q.used_ms),remainingMs:Math.max(0,totalMs()-Number(q.used_ms)),heartbeatSeconds:20};
+    }
+    await charge(c,s);
+    await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);
+   }
    const q=(await c.query("SELECT * FROM kn_devices WHERE device_id=$1 FOR UPDATE",[d.device_id])).rows[0],used=Number(q.used_ms),total=totalMs(),first=firstMs();
    if(used>=total)return{started:false,error:"daily_quota_exhausted",remainingMs:0};
    const number=used<first?1:2,segment=number===1?first-used:total-used,limit=Math.min(segment,total-used),id=crypto.randomUUID();
