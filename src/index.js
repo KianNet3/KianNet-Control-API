@@ -101,7 +101,7 @@ const server=http.createServer(async(req,res)=>{
    const number=used<first?1:2,segment=number===1?first-used:total-used,limit=Math.min(segment,total-used),id=crypto.randomUUID();
    await c.query("INSERT INTO kn_sessions(session_id,device_id,session_number,limit_ms) VALUES($1,$2,$3,$4)",[id,d.device_id,number,limit]);
    await c.query("UPDATE kn_devices SET session_count=$2 WHERE device_id=$1",[d.device_id,number]);
-   return{started:true,sessionId:id,sessionNumber:number,sessionLimitMs:limit,remainingMs:total-used,heartbeatSeconds:20};
+   return{started:true,sessionId:id,sessionNumber:number,sessionLimitMs:limit,totalMs:total,usedMs:used,remainingMs:total-used,heartbeatSeconds:20};
   });
   if(req.method==="POST"&&url.pathname==="/v1/heartbeat")return withDevice(req,res,async(c,d)=>{
    const q=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);if(!q.rowCount)return{active:false,error:"no_active_session"};
@@ -109,13 +109,13 @@ const server=http.createServer(async(req,res)=>{
    const latest=(await c.query("SELECT charged_ms,limit_ms FROM kn_sessions WHERE session_id=$1",[s.session_id])).rows[0];
    const used=Number((await c.query("SELECT used_ms FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0].used_ms),total=totalMs();
    const reached=Number(latest.charged_ms)>=Number(latest.limit_ms)||used>=total;
-   if(reached){await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);return{active:false,limitReached:true,remainingMs:Math.max(0,total-used),usedMs:used};}
-   return{active:true,limitReached:false,remainingMs:total-used,usedMs:used};
+   if(reached){await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);return{active:false,limitReached:true,totalMs:total,remainingMs:Math.max(0,total-used),usedMs:used};}
+   return{active:true,limitReached:false,totalMs:total,remainingMs:total-used,usedMs:used};
   });
   if(req.method==="POST"&&url.pathname==="/v1/stop")return withDevice(req,res,async(c,d)=>{
    const q=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);if(!q.rowCount)return{stopped:true};
    const s=q.rows[0];await charge(c,s);await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);
-   const used=Number((await c.query("SELECT used_ms FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0].used_ms);return{stopped:true,usedMs:used,remainingMs:Math.max(0,totalMs()-used)};
+   const used=Number((await c.query("SELECT used_ms FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0].used_ms);return{stopped:true,totalMs:totalMs(),usedMs:used,remainingMs:Math.max(0,totalMs()-used)};
   });
   if(url.pathname.startsWith("/admin/")){
    if(!await adminAuthorized(req))return send(res,401,{error:"admin_unauthorized"});
