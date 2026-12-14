@@ -89,7 +89,7 @@ const server=http.createServer(async(req,res)=>{
    const appVersion=Number(req.headers["x-kiannet-version-code"]),minimum=Number(policy.minVersionCode||0);
    if(!Number.isInteger(appVersion)||appVersion<minimum)return send(res,426,{error:"app_update_required",minVersionCode:minimum,latestVersionName:policy.latestVersionName||"2.4.5",updateUrl:policy.updateUrl||"https://t.me/kian_Net1",message:policy.message||"لطفاً کیان‌نت را به آخرین نسخه به‌روزرسانی کنید."});
   }
-  if(req.method==="GET"&&url.pathname==="/health")return send(res,200,{ok:true,service:"kiannet-stage5",policyLoadedAt:policyLoadedAt?new Date(policyLoadedAt).toISOString():null,quota:{enabled:!!policy.freeQuotaEnabled,totalMinutes:Math.floor(totalMs()/60000),firstSessionMinutes:Math.floor(firstMs()/60000),secondSessionMinutes:Math.floor((totalMs()-firstMs())/60000)}});
+  if(req.method==="GET"&&url.pathname==="/health")return send(res,200,{ok:true,service:"kiannet-stage6",policyLoadedAt:policyLoadedAt?new Date(policyLoadedAt).toISOString():null,quota:{enabled:!!policy.freeQuotaEnabled,totalMinutes:Math.floor(totalMs()/60000),firstSessionMinutes:Math.floor(firstMs()/60000),secondSessionMinutes:Math.floor((totalMs()-firstMs())/60000)}});
   if(req.method==="GET"&&url.pathname==="/v1/policy")return send(res,200,{...policy,policyLoadedAt:policyLoadedAt?new Date(policyLoadedAt).toISOString():null});
   if(req.method==="POST"&&url.pathname==="/v1/register"){
    const b=await body(req),id=String(b.deviceId||""),secret=String(b.deviceSecret||"");
@@ -125,7 +125,7 @@ const server=http.createServer(async(req,res)=>{
     const s=a.rows[0];
     if(Date.now()-new Date(s.heartbeat_at).getTime()<=STALE_MS){
      const q=(await c.query("SELECT used_ms FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0];
-     return{started:true,resumed:true,sessionId:s.session_id,sessionNumber:s.session_number,sessionLimitMs:s.limit_ms,totalMs:totalMs(),usedMs:Number(q.used_ms),remainingMs:Math.max(0,totalMs()-Number(q.used_ms)),heartbeatSeconds:20};
+     return{started:true,resumed:true,recovered:true,sessionId:s.session_id,sessionNumber:s.session_number,sessionLimitMs:s.limit_ms,totalMs:totalMs(),usedMs:Number(q.used_ms),remainingMs:Math.max(0,totalMs()-Number(q.used_ms)),heartbeatSeconds:20};
     }
     await charge(c,s);
     await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);
