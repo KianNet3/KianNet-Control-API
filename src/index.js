@@ -13,6 +13,7 @@ const firstMs = () => Math.max(1, Math.min(Math.floor(totalMs()/60000)-1, Number
 function send(res,status,data){res.writeHead(status,{...CORS,"content-type":"application/json; charset=utf-8"});res.end(JSON.stringify(data));}
 function dayKey(){const p=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return v.year+"-"+v.month+"-"+v.day;}
 function hash(v){return crypto.createHash("sha256").update(v).digest("hex");}
+function publicDeviceCode(id){const raw=String(id||"").replace(/[^a-f0-9]/gi,"").toUpperCase();return "KN-"+raw.slice(-12);}
 function equal(a,b){const x=Buffer.from(String(a||"")),y=Buffer.from(String(b||""));return x.length===y.length&&crypto.timingSafeEqual(x,y);}
 async function body(req){let raw="";for await(const c of req){raw+=c;if(raw.length>16384)throw Error("body_too_large");}return raw?JSON.parse(raw):{};}
 async function refreshPolicy(){
@@ -83,14 +84,14 @@ const server=http.createServer(async(req,res)=>{
    const old=await pool.query("SELECT secret_hash,disabled FROM kn_devices WHERE device_id=$1",[id]);
    if(old.rowCount){if(old.rows[0].disabled)return send(res,403,{error:"device_disabled"});if(!equal(old.rows[0].secret_hash,hash(secret)))return send(res,409,{error:"device_identity_conflict"});}
    else await pool.query("INSERT INTO kn_devices(device_id,secret_hash) VALUES($1,$2)",[id,hash(secret)]);
-   return send(res,200,{registered:true,policy:{enabled:!!policy.freeQuotaEnabled,totalMinutes:Math.floor(totalMs()/60000),firstSessionMinutes:Math.floor(firstMs()/60000),secondSessionMinutes:Math.floor((totalMs()-firstMs())/60000),resetTime:"00:00",timeZone:"Asia/Tehran"}});
+   return send(res,200,{registered:true,deviceCode:publicDeviceCode(id),policy:{enabled:!!policy.freeQuotaEnabled,totalMinutes:Math.floor(totalMs()/60000),firstSessionMinutes:Math.floor(firstMs()/60000),secondSessionMinutes:Math.floor((totalMs()-firstMs())/60000),resetTime:"00:00",timeZone:"Asia/Tehran"}});
   }
   if(req.method==="GET"&&url.pathname==="/v1/status")return withDevice(req,res,async(c,d)=>{
    const a=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);
    let active=false;
    if(a.rowCount){const s=a.rows[0];if(Date.now()-new Date(s.heartbeat_at).getTime()>STALE_MS){await charge(c,s);await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);}else{active=true;}}
    const q=(await c.query("SELECT used_ms,session_count FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0],used=Number(q.used_ms),total=totalMs(),first=firstMs();
-   return{enabled:!!policy.freeQuotaEnabled,totalMs:total,firstSessionMs:first,usedMs:used,remainingMs:Math.max(0,total-used),sessionCount:q.session_count,active,nextSessionMinutes:Math.floor((used<first?first-used:total-used)/60000),day:dayKey()};
+   return{deviceCode:publicDeviceCode(d.device_id),enabled:!!policy.freeQuotaEnabled,totalMs:total,firstSessionMs:first,usedMs:used,remainingMs:Math.max(0,total-used),sessionCount:q.session_count,active,nextSessionMinutes:Math.floor((used<first?first-used:total-used)/60000),day:dayKey()};
   });
   if(req.method==="POST"&&url.pathname==="/v1/start")return withDevice(req,res,async(c,d)=>{
    if(!policy.freeQuotaEnabled)return{started:true,unlimited:true,sessionLimitMs:0,remainingMs:totalMs()};
@@ -122,7 +123,7 @@ const server=http.createServer(async(req,res)=>{
    if(req.method==="GET"&&url.pathname==="/admin/devices"){
     const q=await pool.query("SELECT d.device_id,d.created_at,d.last_seen_at,d.disabled,d.quota_day,d.used_ms,d.session_count,s.session_number,s.started_at,s.heartbeat_at,CASE WHEN s.status='active' THEN true ELSE false END AS active FROM kn_devices d LEFT JOIN LATERAL (SELECT * FROM kn_sessions x WHERE x.device_id=d.device_id AND x.status='active' ORDER BY x.started_at DESC LIMIT 1) s ON true ORDER BY d.last_seen_at DESC NULLS LAST LIMIT 1000");
     const total=totalMs();
-    return send(res,200,{devices:q.rows.map(d=>({...d,used_ms:Number(d.used_ms),remaining_ms:Math.max(0,total-Number(d.used_ms))})),policy:{totalMinutes:Math.floor(total/60000),firstSessionMinutes:Math.floor(firstMs()/60000),secondSessionMinutes:Math.floor((total-firstMs())/60000)}});
+    return send(res,200,{devices:q.rows.map(d=>({...d,device_code:publicDeviceCode(d.device_id),used_ms:Number(d.used_ms),remaining_ms:Math.max(0,total-Number(d.used_ms))})),policy:{totalMinutes:Math.floor(total/60000),firstSessionMinutes:Math.floor(firstMs()/60000),secondSessionMinutes:Math.floor((total-firstMs())/60000)}});
    }
    if(req.method==="POST"&&url.pathname==="/admin/device"){
     const b=await body(req);if(typeof b.deviceId!=="string"||typeof b.disabled!=="boolean")return send(res,400,{error:"invalid_request"});
