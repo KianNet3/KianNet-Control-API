@@ -4,7 +4,7 @@ import pg from "pg";
 const { Pool } = pg;
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL?.includes("railway") ? { rejectUnauthorized: false } : undefined, max: 10, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000 });
 const PORT = Number(process.env.PORT || 8080), FIRST_DEFAULT_MS = 2400000, GRACE_MS = 45000, STALE_MS = 60000, ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
-const POLICY_URL = "https://raw.githubusercontent.com/KianNet3/KianNet-VPN-Admin/main/policy-2.4.5.json";
+const POLICY_URL = "https://raw.githubusercontent.com/KianNet3/KianNet-Panel-2.4.6/main/policy-2.4.6.json";
 const CORS = { "access-control-allow-origin":"*", "access-control-allow-methods":"GET,POST,OPTIONS", "access-control-allow-headers":"content-type,authorization,x-device-id,x-device-secret", "cache-control":"no-store" };
 const defaults = { enabled:true, freeQuotaEnabled:true, freeQuotaTotalMinutes:70, freeQuotaFirstSessionMinutes:40, freeConfigRefreshMinutes:30, adEnabled:false, adText:"", adImageUrl:"", adDurationSeconds:8 };
 let policy = { ...defaults }, policyLoadedAt = 0;
@@ -20,7 +20,7 @@ async function refreshPolicy(){
   const r=await fetch(POLICY_URL,{headers:{"cache-control":"no-cache"},signal:AbortSignal.timeout(8000)});
   if(!r.ok)throw Error("policy_http_"+r.status);
   const p=await r.json();
-  if(p.targetVersionName!=="2.4.5"||Number(p.targetVersionCode)!==766)throw Error("policy_version_mismatch");
+  if(p.targetVersionName!=="2.4.6"||Number(p.targetVersionCode)!==769)throw Error("policy_version_mismatch");
   const total=Math.max(2,Math.min(1440,Math.trunc(Number(p.freeQuotaTotalMinutes)||70)));
   const first=Math.max(1,Math.min(total-1,Math.trunc(Number(p.freeQuotaFirstSessionMinutes)||40)));
   policy={...defaults,...p,freeQuotaTotalMinutes:total,freeQuotaFirstSessionMinutes:first};
@@ -63,7 +63,7 @@ async function adminAuthorized(req){
  const token=authHeader.replace(/^Bearer\s+/i,"");
  if(!token||token.length<20||token.length>500)return false;
  try{
-  const r=await fetch("https://api.github.com/repos/KianNet3/KianNet-VPN-Admin",{headers:{authorization:"Bearer "+token,accept:"application/vnd.github+json","x-github-api-version":"2022-11-28"},signal:AbortSignal.timeout(7000)});
+  const r=await fetch("https://api.github.com/repos/KianNet3/KianNet-Panel-2.4.6",{headers:{authorization:"Bearer "+token,accept:"application/vnd.github+json","x-github-api-version":"2022-11-28"},signal:AbortSignal.timeout(7000)});
   return r.ok;
  }catch{return false;}
 }
@@ -87,9 +87,10 @@ const server=http.createServer(async(req,res)=>{
   }
   if(req.method==="GET"&&url.pathname==="/v1/status")return withDevice(req,res,async(c,d)=>{
    const a=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);
-   if(a.rowCount){const s=a.rows[0];if(Date.now()-new Date(s.heartbeat_at).getTime()>STALE_MS){await charge(c,s);await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);}}
+   let active=false;
+   if(a.rowCount){const s=a.rows[0];if(Date.now()-new Date(s.heartbeat_at).getTime()>STALE_MS){await charge(c,s);await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);}else{active=true;}}
    const q=(await c.query("SELECT used_ms,session_count FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0],used=Number(q.used_ms),total=totalMs(),first=firstMs();
-   return{enabled:!!policy.freeQuotaEnabled,totalMs:total,firstSessionMs:first,usedMs:used,remainingMs:Math.max(0,total-used),sessionCount:q.session_count,nextSessionMinutes:Math.floor((used<first?first-used:total-used)/60000),day:dayKey()};
+   return{enabled:!!policy.freeQuotaEnabled,totalMs:total,firstSessionMs:first,usedMs:used,remainingMs:Math.max(0,total-used),sessionCount:q.session_count,active,nextSessionMinutes:Math.floor((used<first?first-used:total-used)/60000),day:dayKey()};
   });
   if(req.method==="POST"&&url.pathname==="/v1/start")return withDevice(req,res,async(c,d)=>{
    if(!policy.freeQuotaEnabled)return{started:true,unlimited:true,sessionLimitMs:0,remainingMs:totalMs()};
