@@ -103,10 +103,9 @@ const server=http.createServer(async(req,res)=>{
    const a=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);
    let active=false;
    if(a.rowCount){
-    const s=a.rows[0];
+    const s=await refreshSessionLimit(c,a.rows[0]);
     const stale=Date.now()-new Date(s.heartbeat_at).getTime()>STALE_MS;
-    // Status polling is also a server-side heartbeat: charge elapsed time on every poll
-    // instead of returning the same stale DB snapshot and resetting the phone countdown.
+    // Status polling is also a server-side heartbeat: charge elapsed time on every poll.
     await charge(c,s);
     const latest=(await c.query("SELECT charged_ms,limit_ms FROM kn_sessions WHERE session_id=$1",[s.session_id])).rows[0];
     const reached=Number(latest.charged_ms)>=Number(latest.limit_ms);
@@ -132,7 +131,7 @@ const server=http.createServer(async(req,res)=>{
   });
   if(req.method==="POST"&&url.pathname==="/v1/heartbeat")return withDevice(req,res,async(c,d)=>{
    const q=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);if(!q.rowCount)return{active:false,error:"no_active_session"};
-   const s=q.rows[0];await charge(c,s);
+   const s=await refreshSessionLimit(c,q.rows[0]);await charge(c,s);
    const latest=(await c.query("SELECT charged_ms,limit_ms FROM kn_sessions WHERE session_id=$1",[s.session_id])).rows[0];
    const used=Number((await c.query("SELECT used_ms FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0].used_ms),total=totalMs();
    const reached=Number(latest.charged_ms)>=Number(latest.limit_ms)||used>=total;
@@ -141,7 +140,7 @@ const server=http.createServer(async(req,res)=>{
   });
   if(req.method==="POST"&&url.pathname==="/v1/stop")return withDevice(req,res,async(c,d)=>{
    const q=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);if(!q.rowCount)return{stopped:true};
-   const s=q.rows[0];await charge(c,s);await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);
+   const s=await refreshSessionLimit(c,q.rows[0]);await charge(c,s);await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);
    const used=Number((await c.query("SELECT used_ms FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0].used_ms);return{stopped:true,totalMs:totalMs(),usedMs:used,remainingMs:Math.max(0,totalMs()-used)};
   });
   if(url.pathname.startsWith("/admin/")){
