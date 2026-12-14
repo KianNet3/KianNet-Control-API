@@ -51,6 +51,19 @@ async function withDevice(req,res,fn){
  const c=await pool.connect();try{await c.query("BEGIN");const d=await auth(req,c);if(!d){await c.query("ROLLBACK");return send(res,401,{error:"device_auth_failed"});}const out=await fn(c,d);await c.query("COMMIT");send(res,200,out);}
  catch(e){await c.query("ROLLBACK").catch(()=>{});console.error(e);send(res,500,{error:"server_error"});}finally{c.release();}
 }
+async function refreshSessionLimit(c,s){
+ if(!s)return s;
+ const row=(await c.query("SELECT used_ms FROM kn_devices WHERE device_id=$1",[s.device_id])).rows[0];
+ if(!row)return s;
+ const used=Number(row.used_ms),charged=Number(s.charged_ms),baseUsed=Math.max(0,used-charged);
+ const boundary=Number(s.session_number)===1?firstMs():totalMs();
+ const nextLimit=Math.max(0,boundary-baseUsed);
+ if(nextLimit!==Number(s.limit_ms)){
+  const updated=await c.query("UPDATE kn_sessions SET limit_ms=$2 WHERE session_id=$1 RETURNING *",[s.session_id,nextLimit]);
+  return updated.rows[0]||{...s,limit_ms:nextLimit};
+ }
+ return s;
+}
 async function charge(c,s){
  if(!s)return 0;
  const remaining=Math.max(0,Number(s.limit_ms)-Number(s.charged_ms));
