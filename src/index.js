@@ -177,7 +177,7 @@ const server=http.createServer(async(req,res)=>{
    }
    if(req.method==="POST"&&url.pathname==="/admin/device"){
     const b=await body(req);if(typeof b.deviceId!=="string"||typeof b.disabled!=="boolean")return send(res,400,{error:"invalid_request"});
-    const q=await pool.query("UPDATE kn_devices SET disabled=$2 WHERE device_id=$1 RETURNING device_id,disabled");
+    const q=await pool.query("UPDATE kn_devices SET disabled=$2 WHERE device_id=$1 RETURNING device_id,disabled",[b.deviceId,b.disabled]);
     if(q.rowCount)await pool.query("INSERT INTO kn_admin_logs(action,detail) VALUES($1,$2::jsonb)",[b.disabled?"device_blocked":"device_unblocked",JSON.stringify({deviceId:b.deviceId})]);
     return send(res,q.rowCount?200:404,q.rowCount?q.rows[0]:{error:"device_not_found"});
    }
