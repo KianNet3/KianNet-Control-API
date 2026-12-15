@@ -9,8 +9,8 @@ const CORS = { "access-control-allow-origin":"*", "access-control-allow-methods"
 const defaults = { enabled:true, freeQuotaEnabled:true, freeQuotaTotalMinutes:100, freeQuotaFirstSessionMinutes:50, freeConfigRefreshMinutes:30, adEnabled:false, adText:"", adImageUrl:"", adDurationSeconds:8 };
 let policy = { ...defaults }, policyLoadedAt = 0;
 const quotaNumber = (value, fallback) => Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback;
-const totalMinutes = () => Math.max(0, Math.min(150000000000, quotaNumber(policy.freeQuotaTotalMinutes, 70)));
-const firstMinutes = () => Math.max(0, Math.min(totalMinutes(), quotaNumber(policy.freeQuotaFirstSessionMinutes, 40)));
+const totalMinutes = () => Math.max(0, Math.min(150000000000, quotaNumber(policy.freeQuotaTotalMinutes, 100)));
+const firstMinutes = () => Math.max(0, Math.min(totalMinutes(), quotaNumber(policy.freeQuotaFirstSessionMinutes, 50)));
 const totalMs = () => totalMinutes() * 60000;
 const firstMs = () => firstMinutes() * 60000;
 function send(res,status,data){res.writeHead(status,{...CORS,"content-type":"application/json; charset=utf-8"});res.end(JSON.stringify(data));}
