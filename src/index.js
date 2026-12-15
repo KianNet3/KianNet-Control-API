@@ -153,6 +153,11 @@ const server=http.createServer(async(req,res)=>{
   });
   if(url.pathname.startsWith("/admin/")){
    if(!await adminAuthorized(req))return send(res,401,{error:"admin_unauthorized"});
+   if(req.method==="POST"&&url.pathname==="/admin/refresh-policy"){
+    await refreshPolicy();
+    const total=Math.floor(totalMs()/60000),first=Math.floor(firstMs()/60000);
+    return send(res,200,{ok:true,policyLoadedAt:policyLoadedAt?new Date(policyLoadedAt).toISOString():null,quota:{enabled:!!policy.freeQuotaEnabled,totalMinutes:total,firstSessionMinutes:first,secondSessionMinutes:total-first}});
+   }
    if(req.method==="GET"&&url.pathname==="/admin/devices"){
     const q=await pool.query("SELECT d.device_id,d.created_at,d.last_seen_at,d.disabled,d.quota_day,d.used_ms,d.session_count,s.session_number,s.started_at,s.heartbeat_at,CASE WHEN s.status='active' THEN true ELSE false END AS active FROM kn_devices d LEFT JOIN LATERAL (SELECT * FROM kn_sessions x WHERE x.device_id=d.device_id AND x.status='active' ORDER BY x.started_at DESC LIMIT 1) s ON true ORDER BY d.last_seen_at DESC NULLS LAST LIMIT 1000");
     const total=totalMs();
