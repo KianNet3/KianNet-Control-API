@@ -6,11 +6,11 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process
 const PORT = Number(process.env.PORT || 8080), FIRST_DEFAULT_MS = 2400000, GRACE_MS = 45000, STALE_MS = 60000, ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
 const POLICY_URL = "https://raw.githubusercontent.com/KianNet3/KianNet-Panel-2.4.6/main/policy-2.4.6.json";
 const CORS = { "access-control-allow-origin":"*", "access-control-allow-methods":"GET,POST,OPTIONS", "access-control-allow-headers":"content-type,authorization,x-device-id,x-device-secret", "cache-control":"no-store" };
-const defaults = { enabled:true, freeQuotaEnabled:true, freeQuotaTotalMinutes:100, freeQuotaFirstSessionMinutes:50, freeConfigRefreshMinutes:30, adEnabled:false, adText:"", adImageUrl:"", adDurationSeconds:8 };
+const defaults = { enabled:true, freeQuotaEnabled:true, freeQuotaTotalMinutes:0, freeQuotaFirstSessionMinutes:0, freeConfigRefreshMinutes:0, adEnabled:false, adText:"", adImageUrl:"", adDurationSeconds:8 };
 let policy = { ...defaults }, policyLoadedAt = 0;
 const quotaNumber = (value, fallback) => Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback;
-const totalMinutes = () => Math.max(0, Math.min(150000000000, quotaNumber(policy.freeQuotaTotalMinutes, 100)));
-const firstMinutes = () => Math.max(0, Math.min(totalMinutes(), quotaNumber(policy.freeQuotaFirstSessionMinutes, 50)));
+const totalMinutes = () => Math.max(0, Math.min(150000000000, quotaNumber(policy.freeQuotaTotalMinutes, 0)));
+const firstMinutes = () => Math.max(0, Math.min(totalMinutes(), quotaNumber(policy.freeQuotaFirstSessionMinutes, 0)));
 const totalMs = () => totalMinutes() * 60000;
 const firstMs = () => firstMinutes() * 60000;
 function send(res,status,data){res.writeHead(status,{...CORS,"content-type":"application/json; charset=utf-8"});res.end(JSON.stringify(data));}
@@ -25,9 +25,13 @@ async function refreshPolicy(){
   if(!r.ok)throw Error("policy_http_"+r.status);
   const p=await r.json();
   if(p.targetVersionName!=="2.4.6"||Number(p.targetVersionCode)!==769)throw Error("policy_version_mismatch");
-  const rawTotal=Number(p.freeQuotaTotalMinutes),rawFirst=Number(p.freeQuotaFirstSessionMinutes);
-  const total=Math.max(0,Math.min(150000000000,Number.isFinite(rawTotal)?Math.trunc(rawTotal):100));
-  const first=Math.max(0,Math.min(total,Number.isFinite(rawFirst)?Math.trunc(rawFirst):Math.min(50,total)));
+  if(!Number.isInteger(p.freeQuotaTotalMinutes)||p.freeQuotaTotalMinutes<0||p.freeQuotaTotalMinutes>999||
+     !Number.isInteger(p.freeQuotaFirstSessionMinutes)||p.freeQuotaFirstSessionMinutes<0||p.freeQuotaFirstSessionMinutes>p.freeQuotaTotalMinutes||
+     !Number.isInteger(p.freeConfigRefreshMinutes)||p.freeConfigRefreshMinutes<0||p.freeConfigRefreshMinutes>999) {
+    throw Error("invalid_panel_quota_policy");
+  }
+  const total=p.freeQuotaTotalMinutes;
+  const first=p.freeQuotaFirstSessionMinutes;
   policy={...defaults,...p,freeQuotaTotalMinutes:total,freeQuotaFirstSessionMinutes:first};
   policyLoadedAt=Date.now();
  } catch(e){console.error("Policy refresh failed; retaining last good policy:",e.message);}
@@ -92,7 +96,11 @@ const server=http.createServer(async(req,res)=>{
  const url=new URL(req.url,"http://localhost");
  try{
   // Always synchronize quota policy with the panel before serving device quota operations.
-  if(["/v1/status","/v1/start","/v1/heartbeat","/v1/stop","/v1/register"].includes(url.pathname)) await refreshPolicy();
+  if(["/v1/status","/v1/start","/v1/heartbeat","/v1/stop","/v1/register"].includes(url.pathname)) {
+   await refreshPolicy();
+   if(!policyLoadedAt || Date.now()-policyLoadedAt>45000)
+    return send(res,503,{error:"panel_policy_unavailable",message:"دستور از پنل دریافت نشد؛ اتصال سهمیه‌ای فعلاً مجاز نیست."});
+  }
   if(url.pathname.startsWith("/v1/")){
    const appVersion=Number(req.headers["x-kiannet-version-code"]),minimum=Number(policy.minVersionCode||0);
    if(!Number.isInteger(appVersion)||appVersion<minimum)return send(res,426,{error:"app_update_required",minVersionCode:minimum,latestVersionName:policy.latestVersionName||"2.4.5",updateUrl:policy.updateUrl||"https://t.me/kian_Net1",message:policy.message||"لطفاً کیان‌نت را به آخرین نسخه به‌روزرسانی کنید."});
