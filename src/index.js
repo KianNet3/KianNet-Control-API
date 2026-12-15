@@ -87,6 +87,8 @@ const server=http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS"){res.writeHead(204,CORS);return res.end();}
  const url=new URL(req.url,"http://localhost");
  try{
+  // Always synchronize quota policy with the panel before serving device quota operations.
+  if(["/v1/status","/v1/start","/v1/heartbeat","/v1/register"].includes(url.pathname)) await refreshPolicy();
   if(url.pathname.startsWith("/v1/")){
    const appVersion=Number(req.headers["x-kiannet-version-code"]),minimum=Number(policy.minVersionCode||0);
    if(!Number.isInteger(appVersion)||appVersion<minimum)return send(res,426,{error:"app_update_required",minVersionCode:minimum,latestVersionName:policy.latestVersionName||"2.4.5",updateUrl:policy.updateUrl||"https://t.me/kian_Net1",message:policy.message||"لطفاً کیان‌نت را به آخرین نسخه به‌روزرسانی کنید."});
