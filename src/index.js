@@ -7,7 +7,7 @@ const PORT = Number(process.env.PORT || 8080), FIRST_DEFAULT_MS = 2400000, GRACE
 const POLICY_URL = "https://raw.githubusercontent.com/KianNet3/KianNet-Panel-2.4.6/main/policy-2.4.6.json";
 const CORS = { "access-control-allow-origin":"*", "access-control-allow-methods":"GET,POST,OPTIONS", "access-control-allow-headers":"content-type,authorization,x-device-id,x-device-secret", "cache-control":"no-store" };
 const defaults = { enabled:true, freeQuotaEnabled:true, freeQuotaTotalMinutes:100, freeQuotaFirstSessionMinutes:50, freeConfigRefreshMinutes:30, adEnabled:false, adText:"", adImageUrl:"", adDurationSeconds:8 };
-let policy = { ...defaults }, policyLoadedAt = 0;
+let policy = { ...defaults }, policyLoadedAt = 0, policyReady = false;
 const quotaNumber = (value, fallback) => Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback;
 const totalMinutes = () => Math.max(0, Math.min(150000000000, quotaNumber(policy.freeQuotaTotalMinutes, 100)));
 const firstMinutes = () => Math.max(0, Math.min(totalMinutes(), quotaNumber(policy.freeQuotaFirstSessionMinutes, 50)));
@@ -28,8 +28,11 @@ async function refreshPolicy(){
   const rawTotal=Number(p.freeQuotaTotalMinutes),rawFirst=Number(p.freeQuotaFirstSessionMinutes);
   const total=Math.max(0,Math.min(150000000000,Number.isFinite(rawTotal)?Math.trunc(rawTotal):100));
   const first=Math.max(0,Math.min(total,Number.isFinite(rawFirst)?Math.trunc(rawFirst):Math.min(50,total)));
-  policy={...defaults,...p,freeQuotaTotalMinutes:total,freeQuotaFirstSessionMinutes:first};
+  const nextPolicy={...defaults,...p,freeQuotaTotalMinutes:total,freeQuotaFirstSessionMinutes:first};
+  await pool.query("INSERT INTO kn_policy_cache(id,policy_json,updated_at) VALUES(1,$1::jsonb,now()) ON CONFLICT(id) DO UPDATE SET policy_json=EXCLUDED.policy_json,updated_at=EXCLUDED.updated_at",[JSON.stringify(nextPolicy)]);
+  policy=nextPolicy;
   policyLoadedAt=Date.now();
+  policyReady=true;
  } catch(e){console.error("Policy refresh failed; retaining last good policy:",e.message);}
 }
 async function init(){
@@ -41,7 +44,10 @@ async function init(){
  CREATE UNIQUE INDEX IF NOT EXISTS kn_one_active_session_per_device ON kn_sessions(device_id) WHERE status='active';
  CREATE INDEX IF NOT EXISTS kn_sessions_device_day ON kn_sessions(device_id,started_at DESC);
  CREATE TABLE IF NOT EXISTS kn_admin_logs(id BIGSERIAL PRIMARY KEY,action VARCHAR(80) NOT NULL,detail JSONB NOT NULL DEFAULT '{}'::jsonb,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
- CREATE INDEX IF NOT EXISTS kn_admin_logs_created_at ON kn_admin_logs(created_at DESC);`);
+ CREATE INDEX IF NOT EXISTS kn_admin_logs_created_at ON kn_admin_logs(created_at DESC);
+ CREATE TABLE IF NOT EXISTS kn_policy_cache(id SMALLINT PRIMARY KEY CHECK(id=1),policy_json JSONB NOT NULL,updated_at TIMESTAMPTZ NOT NULL DEFAULT now());`);
+ const cached=await pool.query("SELECT policy_json,updated_at FROM kn_policy_cache WHERE id=1");
+ if(cached.rowCount){policy={...defaults,...cached.rows[0].policy_json};policyLoadedAt=new Date(cached.rows[0].updated_at).getTime();policyReady=true;}
 }
 async function auth(req,c,allowEnroll=false){
  const id=req.headers["x-device-id"],secret=req.headers["x-device-secret"];
@@ -134,7 +140,9 @@ const server=http.createServer(async(req,res)=>{
    const q=(await c.query("SELECT used_ms,session_count FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0],used=Number(q.used_ms),total=totalMs(),first=firstMs();
    return{deviceCode:publicDeviceCode(d.device_id),enabled:!!policy.freeQuotaEnabled,totalMs:total,firstSessionMs:first,usedMs:used,remainingMs:Math.max(0,total-used),sessionCount:q.session_count,active,nextSessionMinutes:Math.floor((used<first?first-used:total-used)/60000),day:dayKey()};
   });
-  if(req.method==="POST"&&url.pathname==="/v1/start")return withDevice(req,res,async(c,d)=>{
+  if(req.method==="POST"&&url.pathname==="/v1/start"){
+   if(!policyReady)return send(res,503,{error:"panel_policy_unavailable",message:"پنل در حال آماده‌سازی است؛ چند لحظه دیگر دوباره تلاش کنید."});
+   return withDevice(req,res,async(c,d)=>{
    if(!policy.freeQuotaEnabled)return{started:true,unlimited:true,sessionLimitMs:0,remainingMs:totalMs()};
    const a=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);
    if(a.rowCount){
@@ -153,6 +161,7 @@ const server=http.createServer(async(req,res)=>{
    await c.query("UPDATE kn_devices SET session_count=$2 WHERE device_id=$1",[d.device_id,number]);
    return{started:true,sessionId:id,sessionNumber:number,sessionLimitMs:limit,totalMs:total,usedMs:used,remainingMs:total-used,heartbeatSeconds:20};
   },true);
+  }
   if(req.method==="POST"&&url.pathname==="/v1/heartbeat")return withDevice(req,res,async(c,d)=>{
    const q=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);if(!q.rowCount)return{active:false,error:"no_active_session"};
    const s=await refreshSessionLimit(c,q.rows[0]);await charge(c,s);
@@ -200,6 +209,7 @@ const server=http.createServer(async(req,res)=>{
  }catch(e){console.error(e);return send(res,400,{error:"bad_request"});}
 });
 await init();
-await refreshPolicy();
-setInterval(refreshPolicy,15000).unref();
 server.listen(PORT,"0.0.0.0",()=>console.log("KianNet Control API listening on "+PORT));
+// Serve immediately from the last validated DB-cached policy; refresh GitHub policy off-path.
+void refreshPolicy();
+setInterval(refreshPolicy,15000).unref();
