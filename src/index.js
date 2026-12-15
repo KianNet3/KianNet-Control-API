@@ -35,7 +35,9 @@ async function init(){
  CREATE TABLE IF NOT EXISTS kn_sessions(session_id UUID PRIMARY KEY,device_id VARCHAR(80) NOT NULL REFERENCES kn_devices(device_id) ON DELETE CASCADE,started_at TIMESTAMPTZ NOT NULL DEFAULT now(),heartbeat_at TIMESTAMPTZ NOT NULL DEFAULT now(),ended_at TIMESTAMPTZ,charged_ms BIGINT NOT NULL DEFAULT 0,session_number SMALLINT NOT NULL,limit_ms BIGINT NOT NULL DEFAULT 2400000,status VARCHAR(16) NOT NULL DEFAULT 'active');
  ALTER TABLE kn_sessions ADD COLUMN IF NOT EXISTS limit_ms BIGINT NOT NULL DEFAULT 2400000;
  CREATE UNIQUE INDEX IF NOT EXISTS kn_one_active_session_per_device ON kn_sessions(device_id) WHERE status='active';
- CREATE INDEX IF NOT EXISTS kn_sessions_device_day ON kn_sessions(device_id,started_at DESC);`);
+ CREATE INDEX IF NOT EXISTS kn_sessions_device_day ON kn_sessions(device_id,started_at DESC);
+ CREATE TABLE IF NOT EXISTS kn_admin_logs(id BIGSERIAL PRIMARY KEY,action VARCHAR(80) NOT NULL,detail JSONB NOT NULL DEFAULT '{}'::jsonb,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+ CREATE INDEX IF NOT EXISTS kn_admin_logs_created_at ON kn_admin_logs(created_at DESC);`);
 }
 async function auth(req,c){
  const id=req.headers["x-device-id"],secret=req.headers["x-device-secret"];
@@ -158,14 +160,26 @@ const server=http.createServer(async(req,res)=>{
     const total=Math.floor(totalMs()/60000),first=Math.floor(firstMs()/60000);
     return send(res,200,{ok:true,policyLoadedAt:policyLoadedAt?new Date(policyLoadedAt).toISOString():null,quota:{enabled:!!policy.freeQuotaEnabled,totalMinutes:total,firstSessionMinutes:first,secondSessionMinutes:total-first}});
    }
+   if(req.method==="POST"&&url.pathname==="/admin/audit"){
+    const b=await body(req),action=String(b.action||"").slice(0,80),detail=b.detail&&typeof b.detail==="object"?b.detail:{};
+    if(!action)return send(res,400,{error:"invalid_request"});
+    await pool.query("INSERT INTO kn_admin_logs(action,detail) VALUES($1,$2::jsonb)",[action,JSON.stringify(detail)]);
+    return send(res,200,{ok:true});
+   }
+   if(req.method==="GET"&&url.pathname==="/admin/logs"){
+    const q=await pool.query("SELECT id,action,detail,created_at FROM kn_admin_logs ORDER BY id DESC LIMIT 200");
+    return send(res,200,{logs:q.rows});
+   }
    if(req.method==="GET"&&url.pathname==="/admin/devices"){
-    const q=await pool.query("SELECT d.device_id,d.created_at,d.last_seen_at,d.disabled,d.quota_day,d.used_ms,d.session_count,s.session_number,s.started_at,s.heartbeat_at,CASE WHEN s.status='active' THEN true ELSE false END AS active FROM kn_devices d LEFT JOIN LATERAL (SELECT * FROM kn_sessions x WHERE x.device_id=d.device_id AND x.status='active' ORDER BY x.started_at DESC LIMIT 1) s ON true ORDER BY d.last_seen_at DESC NULLS LAST LIMIT 1000");
+    const q=await pool.query("SELECT d.device_id,d.created_at,d.last_seen_at,d.disabled,d.quota_day,d.used_ms,d.session_count,s.session_number,s.started_at,s.heartbeat_at,CASE WHEN d.last_seen_at>now()-interval '30 seconds' THEN true ELSE false END AS active FROM kn_devices d LEFT JOIN LATERAL (SELECT * FROM kn_sessions x WHERE x.device_id=d.device_id AND x.status='active' ORDER BY x.started_at DESC LIMIT 1) s ON true ORDER BY d.last_seen_at DESC NULLS LAST LIMIT 1000");
     const total=totalMs();
     return send(res,200,{devices:q.rows.map(d=>({...d,device_code:publicDeviceCode(d.device_id),used_ms:Number(d.used_ms),remaining_ms:Math.max(0,total-Number(d.used_ms))})),policy:{totalMinutes:Math.floor(total/60000),firstSessionMinutes:Math.floor(firstMs()/60000),secondSessionMinutes:Math.floor((total-firstMs())/60000)}});
    }
    if(req.method==="POST"&&url.pathname==="/admin/device"){
     const b=await body(req);if(typeof b.deviceId!=="string"||typeof b.disabled!=="boolean")return send(res,400,{error:"invalid_request"});
-    const q=await pool.query("UPDATE kn_devices SET disabled=$2 WHERE device_id=$1 RETURNING device_id,disabled",[b.deviceId,b.disabled]);return send(res,q.rowCount?200:404,q.rowCount?q.rows[0]:{error:"device_not_found"});
+    const q=await pool.query("UPDATE kn_devices SET disabled=$2 WHERE device_id=$1 RETURNING device_id,disabled");
+    if(q.rowCount)await pool.query("INSERT INTO kn_admin_logs(action,detail) VALUES($1,$2::jsonb)",[b.disabled?"device_blocked":"device_unblocked",JSON.stringify({deviceId:b.deviceId})]);
+    return send(res,q.rowCount?200:404,q.rowCount?q.rows[0]:{error:"device_not_found"});
    }
   }
   return send(res,404,{error:"not_found"});
