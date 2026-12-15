@@ -43,7 +43,7 @@ async function init(){
  CREATE TABLE IF NOT EXISTS kn_admin_logs(id BIGSERIAL PRIMARY KEY,action VARCHAR(80) NOT NULL,detail JSONB NOT NULL DEFAULT '{}'::jsonb,created_at TIMESTAMPTZ NOT NULL DEFAULT now());
  CREATE INDEX IF NOT EXISTS kn_admin_logs_created_at ON kn_admin_logs(created_at DESC);`);
 }
-async function auth(req,c){
+async function auth(req,c,allowEnroll=false){
  const id=req.headers["x-device-id"],secret=req.headers["x-device-secret"];
  if(typeof id!=="string"||id.length<8||id.length>80||typeof secret!=="string"||secret.length<32||secret.length>200)return null;
  const q=await c.query("SELECT * FROM kn_devices WHERE device_id=$1 FOR UPDATE",[id]),d=q.rows[0];
@@ -53,8 +53,8 @@ async function auth(req,c){
  await c.query("UPDATE kn_devices SET last_seen_at=now() WHERE device_id=$1",[id]);
  return reset.rows[0]||d;
 }
-async function withDevice(req,res,fn){
- const c=await pool.connect();try{await c.query("BEGIN");const d=await auth(req,c);if(!d){await c.query("ROLLBACK");return send(res,401,{error:"device_auth_failed"});}const out=await fn(c,d);await c.query("COMMIT");send(res,200,out);}
+async function withDevice(req,res,fn,allowEnroll=false){
+ const c=await pool.connect();try{await c.query("BEGIN");const d=await auth(req,c,allowEnroll);if(!d){await c.query("ROLLBACK");return send(res,401,{error:"device_auth_failed"});}const out=await fn(c,d);await c.query("COMMIT");send(res,200,out);}
  catch(e){await c.query("ROLLBACK").catch(()=>{});console.error(e);send(res,500,{error:"server_error"});}finally{c.release();}
 }
 async function refreshSessionLimit(c,s){
@@ -91,8 +91,8 @@ const server=http.createServer(async(req,res)=>{
  if(req.method==="OPTIONS"){res.writeHead(204,CORS);return res.end();}
  const url=new URL(req.url,"http://localhost");
  try{
-  // Always synchronize quota policy with the panel before serving device quota operations.
-  if(["/v1/status","/v1/start","/v1/heartbeat","/v1/stop","/v1/register"].includes(url.pathname)) await refreshPolicy();
+  // Device quota requests use the last validated in-memory panel policy.
+  // Policy synchronization runs in the background; never wait for GitHub on the connect path.
   if(url.pathname.startsWith("/v1/")){
    const appVersion=Number(req.headers["x-kiannet-version-code"]),minimum=Number(policy.minVersionCode||0);
    if(!Number.isInteger(appVersion)||appVersion<minimum)return send(res,426,{error:"app_update_required",minVersionCode:minimum,latestVersionName:policy.latestVersionName||"2.4.5",updateUrl:policy.updateUrl||"https://t.me/kian_Net1",message:policy.message||"لطفاً کیان‌نت را به آخرین نسخه به‌روزرسانی کنید."});
@@ -145,7 +145,7 @@ const server=http.createServer(async(req,res)=>{
    await c.query("INSERT INTO kn_sessions(session_id,device_id,session_number,limit_ms) VALUES($1,$2,$3,$4)",[id,d.device_id,number,limit]);
    await c.query("UPDATE kn_devices SET session_count=$2 WHERE device_id=$1",[d.device_id,number]);
    return{started:true,sessionId:id,sessionNumber:number,sessionLimitMs:limit,totalMs:total,usedMs:used,remainingMs:total-used,heartbeatSeconds:20};
-  });
+  },true);
   if(req.method==="POST"&&url.pathname==="/v1/heartbeat")return withDevice(req,res,async(c,d)=>{
    const q=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);if(!q.rowCount)return{active:false,error:"no_active_session"};
    const s=await refreshSessionLimit(c,q.rows[0]);await charge(c,s);
