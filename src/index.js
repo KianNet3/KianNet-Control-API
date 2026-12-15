@@ -8,7 +8,7 @@ const POLICY_URL = "https://raw.githubusercontent.com/KianNet3/KianNet-Panel-2.4
 const CORS = { "access-control-allow-origin":"*", "access-control-allow-methods":"GET,POST,OPTIONS", "access-control-allow-headers":"content-type,authorization,x-device-id,x-device-secret", "cache-control":"no-store" };
 const defaults = { enabled:true, freeQuotaEnabled:true, freeQuotaTotalMinutes:70, freeQuotaFirstSessionMinutes:40, freeConfigRefreshMinutes:30, adEnabled:false, adText:"", adImageUrl:"", adDurationSeconds:8 };
 let policy = { ...defaults }, policyLoadedAt = 0;
-const totalMs = () => Math.max(2, Math.min(1440, Number(policy.freeQuotaTotalMinutes)||70))*60000;
+const totalMs = () => Math.max(2, Math.min(150000000000, Math.trunc(Number(policy.freeQuotaTotalMinutes)||70)))*60000;
 const firstMs = () => Math.max(1, Math.min(Math.floor(totalMs()/60000)-1, Number(policy.freeQuotaFirstSessionMinutes)||40))*60000;
 function send(res,status,data){res.writeHead(status,{...CORS,"content-type":"application/json; charset=utf-8"});res.end(JSON.stringify(data));}
 function dayKey(){const p=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return v.year+"-"+v.month+"-"+v.day;}
@@ -22,7 +22,7 @@ async function refreshPolicy(){
   if(!r.ok)throw Error("policy_http_"+r.status);
   const p=await r.json();
   if(p.targetVersionName!=="2.4.6"||Number(p.targetVersionCode)!==769)throw Error("policy_version_mismatch");
-  const total=Math.max(2,Math.min(1440,Math.trunc(Number(p.freeQuotaTotalMinutes)||70)));
+  const total=Math.max(2,Math.min(150000000000,Math.trunc(Number(p.freeQuotaTotalMinutes)||70)));
   const first=Math.max(1,Math.min(total-1,Math.trunc(Number(p.freeQuotaFirstSessionMinutes)||40)));
   policy={...defaults,...p,freeQuotaTotalMinutes:total,freeQuotaFirstSessionMinutes:first};
   policyLoadedAt=Date.now();
