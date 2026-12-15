@@ -6,7 +6,7 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process
 const PORT = Number(process.env.PORT || 8080), FIRST_DEFAULT_MS = 2400000, GRACE_MS = 45000, STALE_MS = 60000, ADMIN_TOKEN = process.env.ADMIN_TOKEN || "";
 const POLICY_URL = "https://raw.githubusercontent.com/KianNet3/KianNet-Panel-2.4.6/main/policy-2.4.6.json";
 const CORS = { "access-control-allow-origin":"*", "access-control-allow-methods":"GET,POST,OPTIONS", "access-control-allow-headers":"content-type,authorization,x-device-id,x-device-secret", "cache-control":"no-store" };
-const defaults = { enabled:true, freeQuotaEnabled:true, freeQuotaTotalMinutes:70, freeQuotaFirstSessionMinutes:40, freeConfigRefreshMinutes:30, adEnabled:false, adText:"", adImageUrl:"", adDurationSeconds:8 };
+const defaults = { enabled:true, freeQuotaEnabled:true, freeQuotaTotalMinutes:100, freeQuotaFirstSessionMinutes:50, freeConfigRefreshMinutes:30, adEnabled:false, adText:"", adImageUrl:"", adDurationSeconds:8 };
 let policy = { ...defaults }, policyLoadedAt = 0;
 const quotaNumber = (value, fallback) => Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback;
 const totalMinutes = () => Math.max(0, Math.min(150000000000, quotaNumber(policy.freeQuotaTotalMinutes, 70)));
@@ -26,8 +26,8 @@ async function refreshPolicy(){
   const p=await r.json();
   if(p.targetVersionName!=="2.4.6"||Number(p.targetVersionCode)!==769)throw Error("policy_version_mismatch");
   const rawTotal=Number(p.freeQuotaTotalMinutes),rawFirst=Number(p.freeQuotaFirstSessionMinutes);
-  const total=Math.max(0,Math.min(150000000000,Number.isFinite(rawTotal)?Math.trunc(rawTotal):70));
-  const first=Math.max(0,Math.min(total,Number.isFinite(rawFirst)?Math.trunc(rawFirst):Math.min(40,total)));
+  const total=Math.max(0,Math.min(150000000000,Number.isFinite(rawTotal)?Math.trunc(rawTotal):100));
+  const first=Math.max(0,Math.min(total,Number.isFinite(rawFirst)?Math.trunc(rawFirst):Math.min(50,total)));
   policy={...defaults,...p,freeQuotaTotalMinutes:total,freeQuotaFirstSessionMinutes:first};
   policyLoadedAt=Date.now();
  } catch(e){console.error("Policy refresh failed; retaining last good policy:",e.message);}
