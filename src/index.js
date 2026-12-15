@@ -46,7 +46,14 @@ async function init(){
 async function auth(req,c,allowEnroll=false){
  const id=req.headers["x-device-id"],secret=req.headers["x-device-secret"];
  if(typeof id!=="string"||id.length<8||id.length>80||typeof secret!=="string"||secret.length<32||secret.length>200)return null;
- const q=await c.query("SELECT * FROM kn_devices WHERE device_id=$1 FOR UPDATE",[id]),d=q.rows[0];
+ let q=await c.query("SELECT * FROM kn_devices WHERE device_id=$1 FOR UPDATE",[id]);
+ let d=q.rows[0];
+ if(!d && allowEnroll){
+  if(!/^[A-Za-z0-9_-]{8,80}$/.test(id))return null;
+  await c.query("INSERT INTO kn_devices(device_id,secret_hash) VALUES($1,$2) ON CONFLICT(device_id) DO NOTHING",[id,hash(secret)]);
+  q=await c.query("SELECT * FROM kn_devices WHERE device_id=$1 FOR UPDATE",[id]);
+  d=q.rows[0];
+ }
  if(!d||d.disabled||!equal(d.secret_hash,hash(secret)))return null;
  const reset=await c.query("UPDATE kn_devices SET quota_day=$2::date,used_ms=0,session_count=0 WHERE device_id=$1 AND quota_day<>$2::date RETURNING *",[id,dayKey()]);
  if(reset.rowCount)await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE device_id=$1 AND status='active'",[id]);
