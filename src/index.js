@@ -18,7 +18,7 @@ function deviceQuota(d, now = Date.now()) {
  const expires = d?.custom_quota_expires_at ? new Date(d.custom_quota_expires_at).getTime() : 0;
  const custom = d?.custom_quota_minutes != null && expires > now;
  const total = custom ? Math.max(1, Math.min(MAX_DEVICE_QUOTA_MINUTES, quotaNumber(d.custom_quota_minutes, totalMinutes()))) * 60000 : totalMs();
- return { totalMs: total, firstMs: Math.min(total, firstMs()), custom, expiresAt: custom ? new Date(expires).toISOString() : null };
+ return { totalMs: total, firstMs: Math.min(total, firstMs()), custom, expiresAt: custom ? new Date(expires).toISOString() : null, expiresAtMs: custom ? expires : 0 };
 }
 function send(res,status,data){res.writeHead(status,{...CORS,"content-type":"application/json; charset=utf-8"});res.end(JSON.stringify(data));}
 function dayKey(){const p=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return v.year+"-"+v.month+"-"+v.day;}
@@ -130,7 +130,7 @@ const server=http.createServer(async(req,res)=>{
    else await pool.query("INSERT INTO kn_devices(device_id,secret_hash) VALUES($1,$2)",[id,hash(secret)]);
    const device=(await pool.query("SELECT custom_quota_minutes,custom_quota_expires_at FROM kn_devices WHERE device_id=$1",[id])).rows[0];
    const quota=deviceQuota(device);
-   return send(res,200,{registered:true,deviceCode:publicDeviceCode(id),policy:{enabled:!!policy.freeQuotaEnabled,totalMinutes:Math.floor(quota.totalMs/60000),firstSessionMinutes:Math.floor(quota.firstMs/60000),secondSessionMinutes:Math.floor((quota.totalMs-quota.firstMs)/60000),custom:quota.custom,expiresAt:quota.expiresAt,resetTime:"00:00",timeZone:"Asia/Tehran"}});
+   return send(res,200,{registered:true,deviceCode:publicDeviceCode(id),policy:{enabled:!!policy.freeQuotaEnabled,totalMinutes:Math.floor(quota.totalMs/60000),firstSessionMinutes:Math.floor(quota.firstMs/60000),secondSessionMinutes:Math.floor((quota.totalMs-quota.firstMs)/60000),custom:quota.custom,expiresAt:quota.expiresAt,expiresAtMs:quota.expiresAtMs,resetTime:"00:00",timeZone:"Asia/Tehran"}});
   }
   if(req.method==="GET"&&url.pathname==="/v1/status")return withDevice(req,res,async(c,d)=>{
    const quota=deviceQuota(d);
