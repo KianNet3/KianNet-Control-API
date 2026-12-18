@@ -125,10 +125,12 @@ const server=http.createServer(async(req,res)=>{
   if(req.method==="POST"&&url.pathname==="/v1/register"){
    const b=await body(req),id=String(b.deviceId||""),secret=String(b.deviceSecret||"");
    if(!/^[A-Za-z0-9_-]{8,80}$/.test(id)||secret.length<32||secret.length>200)return send(res,400,{error:"invalid_device_credentials"});
-   const old=await pool.query("SELECT secret_hash,disabled FROM kn_devices WHERE device_id=$1",[id]);
+   const old=await pool.query("SELECT secret_hash,disabled,custom_quota_minutes,custom_quota_expires_at FROM kn_devices WHERE device_id=$1",[id]);
    if(old.rowCount){if(old.rows[0].disabled)return send(res,403,{error:"device_disabled"});if(!equal(old.rows[0].secret_hash,hash(secret)))return send(res,409,{error:"device_identity_conflict"});}
    else await pool.query("INSERT INTO kn_devices(device_id,secret_hash) VALUES($1,$2)",[id,hash(secret)]);
-   return send(res,200,{registered:true,deviceCode:publicDeviceCode(id),policy:{enabled:!!policy.freeQuotaEnabled,totalMinutes:Math.floor(totalMs()/60000),firstSessionMinutes:Math.floor(firstMs()/60000),secondSessionMinutes:Math.floor((totalMs()-firstMs())/60000),resetTime:"00:00",timeZone:"Asia/Tehran"}});
+   const device=(await pool.query("SELECT custom_quota_minutes,custom_quota_expires_at FROM kn_devices WHERE device_id=$1",[id])).rows[0];
+   const quota=deviceQuota(device);
+   return send(res,200,{registered:true,deviceCode:publicDeviceCode(id),policy:{enabled:!!policy.freeQuotaEnabled,totalMinutes:Math.floor(quota.totalMs/60000),firstSessionMinutes:Math.floor(quota.firstMs/60000),secondSessionMinutes:Math.floor((quota.totalMs-quota.firstMs)/60000),custom:quota.custom,expiresAt:quota.expiresAt,resetTime:"00:00",timeZone:"Asia/Tehran"}});
   }
   if(req.method==="GET"&&url.pathname==="/v1/status")return withDevice(req,res,async(c,d)=>{
    const a=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);
