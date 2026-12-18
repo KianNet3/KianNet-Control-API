@@ -13,6 +13,13 @@ const totalMinutes = () => Math.max(0, Math.min(150000000000, quotaNumber(policy
 const firstMinutes = () => Math.max(0, Math.min(totalMinutes(), quotaNumber(policy.freeQuotaFirstSessionMinutes, 50)));
 const totalMs = () => totalMinutes() * 60000;
 const firstMs = () => firstMinutes() * 60000;
+const MAX_DEVICE_QUOTA_MINUTES = 150000000000;
+function deviceQuota(d, now = Date.now()) {
+ const expires = d?.custom_quota_expires_at ? new Date(d.custom_quota_expires_at).getTime() : 0;
+ const custom = d?.custom_quota_minutes != null && expires > now;
+ const total = custom ? Math.max(1, Math.min(MAX_DEVICE_QUOTA_MINUTES, quotaNumber(d.custom_quota_minutes, totalMinutes()))) * 60000 : totalMs();
+ return { totalMs: total, firstMs: Math.min(total, firstMs()), custom, expiresAt: custom ? new Date(expires).toISOString() : null };
+}
 function send(res,status,data){res.writeHead(status,{...CORS,"content-type":"application/json; charset=utf-8"});res.end(JSON.stringify(data));}
 function dayKey(){const p=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return v.year+"-"+v.month+"-"+v.day;}
 function hash(v){return crypto.createHash("sha256").update(v).digest("hex");}
@@ -39,6 +46,8 @@ async function init(){
  if(!process.env.DATABASE_URL)throw Error("DATABASE_URL is required");
  await pool.query(`
  CREATE TABLE IF NOT EXISTS kn_devices(device_id VARCHAR(80) PRIMARY KEY,secret_hash CHAR(64) NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT now(),last_seen_at TIMESTAMPTZ,disabled BOOLEAN NOT NULL DEFAULT false,quota_day DATE NOT NULL DEFAULT (timezone('Asia/Tehran',now())::date),used_ms BIGINT NOT NULL DEFAULT 0,session_count SMALLINT NOT NULL DEFAULT 0);
+ ALTER TABLE kn_devices ADD COLUMN IF NOT EXISTS custom_quota_minutes BIGINT;
+ ALTER TABLE kn_devices ADD COLUMN IF NOT EXISTS custom_quota_expires_at TIMESTAMPTZ;
  CREATE TABLE IF NOT EXISTS kn_sessions(session_id UUID PRIMARY KEY,device_id VARCHAR(80) NOT NULL REFERENCES kn_devices(device_id) ON DELETE CASCADE,started_at TIMESTAMPTZ NOT NULL DEFAULT now(),heartbeat_at TIMESTAMPTZ NOT NULL DEFAULT now(),ended_at TIMESTAMPTZ,charged_ms BIGINT NOT NULL DEFAULT 0,session_number SMALLINT NOT NULL,limit_ms BIGINT NOT NULL DEFAULT 2400000,status VARCHAR(16) NOT NULL DEFAULT 'active');
  ALTER TABLE kn_sessions ADD COLUMN IF NOT EXISTS limit_ms BIGINT NOT NULL DEFAULT 2400000;
  CREATE UNIQUE INDEX IF NOT EXISTS kn_one_active_session_per_device ON kn_sessions(device_id) WHERE status='active';
