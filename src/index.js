@@ -205,14 +205,23 @@ const server=http.createServer(async(req,res)=>{
     return send(res,200,{logs:q.rows});
    }
    if(req.method==="GET"&&url.pathname==="/admin/devices"){
-    const q=await pool.query("SELECT d.device_id,d.created_at,d.last_seen_at,d.disabled,d.quota_day,d.used_ms,d.session_count,s.session_number,s.started_at,s.heartbeat_at,CASE WHEN d.last_seen_at>now()-interval '30 seconds' THEN true ELSE false END AS active FROM kn_devices d LEFT JOIN LATERAL (SELECT * FROM kn_sessions x WHERE x.device_id=d.device_id AND x.status='active' ORDER BY x.started_at DESC LIMIT 1) s ON true ORDER BY d.last_seen_at DESC NULLS LAST LIMIT 1000");
-    const total=totalMs();
-    return send(res,200,{devices:q.rows.map(d=>({...d,device_code:publicDeviceCode(d.device_id),used_ms:Number(d.used_ms),remaining_ms:Math.max(0,total-Number(d.used_ms))})),policy:{totalMinutes:Math.floor(total/60000),firstSessionMinutes:Math.floor(firstMs()/60000),secondSessionMinutes:Math.floor((total-firstMs())/60000)}});
+    const q=await pool.query("SELECT d.device_id,d.created_at,d.last_seen_at,d.disabled,d.quota_day,d.used_ms,d.session_count,d.custom_quota_minutes,d.custom_quota_expires_at,s.session_number,s.started_at,s.heartbeat_at,CASE WHEN d.last_seen_at>now()-interval '30 seconds' THEN true ELSE false END AS active FROM kn_devices d LEFT JOIN LATERAL (SELECT * FROM kn_sessions x WHERE x.device_id=d.device_id AND x.status='active' ORDER BY x.started_at DESC LIMIT 1) s ON true ORDER BY d.last_seen_at DESC NULLS LAST LIMIT 1000");
+    return send(res,200,{devices:q.rows.map(d=>{const quota=deviceQuota(d);return {...d,device_code:publicDeviceCode(d.device_id),used_ms:Number(d.used_ms),effective_quota_minutes:Math.floor(quota.totalMs/60000),remaining_ms:Math.max(0,quota.totalMs-Number(d.used_ms)),custom_quota_active:quota.custom,custom_quota_expires_at:quota.expiresAt};}),policy:{totalMinutes:Math.floor(totalMs()/60000),firstSessionMinutes:Math.floor(firstMs()/60000),secondSessionMinutes:Math.floor((totalMs()-firstMs())/60000)}});
    }
    if(req.method==="POST"&&url.pathname==="/admin/device"){
-    const b=await body(req);if(typeof b.deviceId!=="string"||typeof b.disabled!=="boolean")return send(res,400,{error:"invalid_request"});
-    const q=await pool.query("UPDATE kn_devices SET disabled=$2 WHERE device_id=$1 RETURNING device_id,disabled",[b.deviceId,b.disabled]);
-    if(q.rowCount)await pool.query("INSERT INTO kn_admin_logs(action,detail) VALUES($1,$2::jsonb)",[b.disabled?"device_blocked":"device_unblocked",JSON.stringify({deviceId:b.deviceId})]);
+    const b=await body(req);
+    if(typeof b.deviceId!=="string")return send(res,400,{error:"invalid_request"});
+    const hasQuota=Object.prototype.hasOwnProperty.call(b,"dailyQuotaMinutes");
+    if(hasQuota&&b.dailyQuotaMinutes!==null&&(!Number.isSafeInteger(b.dailyQuotaMinutes)||b.dailyQuotaMinutes<1||b.dailyQuotaMinutes>MAX_DEVICE_QUOTA_MINUTES))return send(res,400,{error:"invalid_daily_quota"});
+    let q;
+    if(hasQuota){
+     q=await pool.query("UPDATE kn_devices SET disabled=COALESCE($2,disabled),custom_quota_minutes=$3,custom_quota_expires_at=CASE WHEN $3::bigint IS NULL THEN NULL ELSE now()+interval '30 days' END WHERE device_id=$1 RETURNING device_id,disabled,custom_quota_minutes,custom_quota_expires_at",[b.deviceId,typeof b.disabled==="boolean"?b.disabled:null,b.dailyQuotaMinutes]);
+     if(q.rowCount)await pool.query("INSERT INTO kn_admin_logs(action,detail) VALUES($1,$2::jsonb)",[b.dailyQuotaMinutes===null?"device_quota_reset":"device_quota_set",JSON.stringify({deviceId:b.deviceId,dailyQuotaMinutes:b.dailyQuotaMinutes,expiresAt:q.rows[0].custom_quota_expires_at})]);
+    }else{
+     if(typeof b.disabled!=="boolean")return send(res,400,{error:"invalid_request"});
+     q=await pool.query("UPDATE kn_devices SET disabled=$2 WHERE device_id=$1 RETURNING device_id,disabled",[b.deviceId,b.disabled]);
+     if(q.rowCount)await pool.query("INSERT INTO kn_admin_logs(action,detail) VALUES($1,$2::jsonb)",[b.disabled?"device_blocked":"device_unblocked",JSON.stringify({deviceId:b.deviceId})]);
+    }
     return send(res,q.rowCount?200:404,q.rowCount?q.rows[0]:{error:"device_not_found"});
    }
   }
