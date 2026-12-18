@@ -79,12 +79,12 @@ async function withDevice(req,res,fn,allowEnroll=false){
  const c=await pool.connect();try{await c.query("BEGIN");const d=await auth(req,c,allowEnroll);if(!d){await c.query("ROLLBACK");return send(res,401,{error:"device_auth_failed"});}const out=await fn(c,d);await c.query("COMMIT");send(res,200,out);}
  catch(e){await c.query("ROLLBACK").catch(()=>{});console.error(e);send(res,500,{error:"server_error"});}finally{c.release();}
 }
-async function refreshSessionLimit(c,s){
+async function refreshSessionLimit(c,s,deviceTotalMs=totalMs(),deviceFirstMs=firstMs()){
  if(!s)return s;
  const row=(await c.query("SELECT used_ms FROM kn_devices WHERE device_id=$1",[s.device_id])).rows[0];
  if(!row)return s;
  const used=Number(row.used_ms),charged=Number(s.charged_ms),baseUsed=Math.max(0,used-charged);
- const boundary=Number(s.session_number)===1?firstMs():totalMs();
+ const boundary=Number(s.session_number)===1?deviceFirstMs:deviceTotalMs;
  const nextLimit=Math.max(0,boundary-baseUsed);
  if(nextLimit!==Number(s.limit_ms)){
   const updated=await c.query("UPDATE kn_sessions SET limit_ms=$2 WHERE session_id=$1 RETURNING *",[s.session_id,nextLimit]);
@@ -92,11 +92,11 @@ async function refreshSessionLimit(c,s){
  }
  return s;
 }
-async function charge(c,s){
+async function charge(c,s,deviceTotalMs=totalMs()){
  if(!s)return 0;
  const remaining=Math.max(0,Number(s.limit_ms)-Number(s.charged_ms));
  const delta=Math.max(0,Math.min(Date.now()-new Date(s.heartbeat_at).getTime(),GRACE_MS,remaining));
- if(delta){await c.query("UPDATE kn_devices SET used_ms=LEAST($2,used_ms+$3) WHERE device_id=$1",[s.device_id,totalMs(),delta]);await c.query("UPDATE kn_sessions SET heartbeat_at=now(),charged_ms=charged_ms+$2 WHERE session_id=$1",[s.session_id,delta]);}
+ if(delta){await c.query("UPDATE kn_devices SET used_ms=LEAST($2,used_ms+$3) WHERE device_id=$1",[s.device_id,deviceTotalMs,delta]);await c.query("UPDATE kn_sessions SET heartbeat_at=now(),charged_ms=charged_ms+$2 WHERE session_id=$1",[s.session_id,delta]);}
  return delta;
 }
 async function adminAuthorized(req){
