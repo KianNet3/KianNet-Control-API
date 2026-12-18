@@ -133,13 +133,14 @@ const server=http.createServer(async(req,res)=>{
    return send(res,200,{registered:true,deviceCode:publicDeviceCode(id),policy:{enabled:!!policy.freeQuotaEnabled,totalMinutes:Math.floor(quota.totalMs/60000),firstSessionMinutes:Math.floor(quota.firstMs/60000),secondSessionMinutes:Math.floor((quota.totalMs-quota.firstMs)/60000),custom:quota.custom,expiresAt:quota.expiresAt,resetTime:"00:00",timeZone:"Asia/Tehran"}});
   }
   if(req.method==="GET"&&url.pathname==="/v1/status")return withDevice(req,res,async(c,d)=>{
+   const quota=deviceQuota(d);
    const a=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);
    let active=false;
    if(a.rowCount){
-    const s=await refreshSessionLimit(c,a.rows[0]);
+    const s=await refreshSessionLimit(c,a.rows[0],quota.totalMs,quota.firstMs);
     const stale=Date.now()-new Date(s.heartbeat_at).getTime()>STALE_MS;
     // Status polling is also a server-side heartbeat: charge elapsed time on every poll.
-    await charge(c,s);
+    await charge(c,s,quota.totalMs);
     const latest=(await c.query("SELECT charged_ms,limit_ms FROM kn_sessions WHERE session_id=$1",[s.session_id])).rows[0];
     const reached=Number(latest.charged_ms)>=Number(latest.limit_ms);
     if(stale||reached){
@@ -148,24 +149,25 @@ const server=http.createServer(async(req,res)=>{
      active=true;
     }
    }
-   const q=(await c.query("SELECT used_ms,session_count FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0],used=Number(q.used_ms),total=totalMs(),first=firstMs();
-   return{deviceCode:publicDeviceCode(d.device_id),enabled:!!policy.freeQuotaEnabled,totalMs:total,firstSessionMs:first,usedMs:used,remainingMs:Math.max(0,total-used),sessionCount:q.session_count,active,nextSessionMinutes:Math.floor((used<first?first-used:total-used)/60000),day:dayKey()};
+   const q=(await c.query("SELECT used_ms,session_count FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0],used=Number(q.used_ms),total=quota.totalMs,first=quota.firstMs;
+   return{deviceCode:publicDeviceCode(d.device_id),enabled:!!policy.freeQuotaEnabled,totalMs:total,firstSessionMs:first,usedMs:used,remainingMs:Math.max(0,total-used),sessionCount:q.session_count,active,nextSessionMinutes:Math.floor((used<first?first-used:total-used)/60000),customQuota:quota.custom,quotaExpiresAt:quota.expiresAt,day:dayKey()};
   });
   if(req.method==="POST"&&url.pathname==="/v1/start"){
    if(!policyReady)return send(res,503,{error:"panel_policy_unavailable",message:"پنل در حال آماده‌سازی است؛ چند لحظه دیگر دوباره تلاش کنید."});
    return withDevice(req,res,async(c,d)=>{
-   if(!policy.freeQuotaEnabled)return{started:true,unlimited:true,sessionLimitMs:0,remainingMs:totalMs()};
+   const quota=deviceQuota(d);
+   if(!policy.freeQuotaEnabled)return{started:true,unlimited:true,sessionLimitMs:0,remainingMs:quota.totalMs};
    const a=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);
    if(a.rowCount){
     const s=a.rows[0];
     if(Date.now()-new Date(s.heartbeat_at).getTime()<=STALE_MS){
      const q=(await c.query("SELECT used_ms FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0];
-     return{started:true,resumed:true,recovered:true,sessionId:s.session_id,sessionNumber:s.session_number,sessionLimitMs:s.limit_ms,totalMs:totalMs(),usedMs:Number(q.used_ms),remainingMs:Math.max(0,totalMs()-Number(q.used_ms)),heartbeatSeconds:20};
+     return{started:true,resumed:true,recovered:true,sessionId:s.session_id,sessionNumber:s.session_number,sessionLimitMs:s.limit_ms,totalMs:quota.totalMs,usedMs:Number(q.used_ms),remainingMs:Math.max(0,quota.totalMs-Number(q.used_ms)),heartbeatSeconds:20};
     }
-    await charge(c,s);
+    await charge(c,s,quota.totalMs);
     await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);
    }
-   const q=(await c.query("SELECT * FROM kn_devices WHERE device_id=$1 FOR UPDATE",[d.device_id])).rows[0],used=Number(q.used_ms),total=totalMs(),first=firstMs();
+   const q=(await c.query("SELECT * FROM kn_devices WHERE device_id=$1 FOR UPDATE",[d.device_id])).rows[0],used=Number(q.used_ms),total=quota.totalMs,first=quota.firstMs;
    if(used>=total)return{started:false,error:"daily_quota_exhausted",remainingMs:0};
    const number=used<first?1:2,segment=number===1?first-used:total-used,limit=Math.min(segment,total-used),id=crypto.randomUUID();
    await c.query("INSERT INTO kn_sessions(session_id,device_id,session_number,limit_ms) VALUES($1,$2,$3,$4)",[id,d.device_id,number,limit]);
@@ -175,17 +177,17 @@ const server=http.createServer(async(req,res)=>{
   }
   if(req.method==="POST"&&url.pathname==="/v1/heartbeat")return withDevice(req,res,async(c,d)=>{
    const q=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);if(!q.rowCount)return{active:false,error:"no_active_session"};
-   const s=await refreshSessionLimit(c,q.rows[0]);await charge(c,s);
+   const quota=deviceQuota(d);const s=await refreshSessionLimit(c,q.rows[0],quota.totalMs,quota.firstMs);await charge(c,s,quota.totalMs);
    const latest=(await c.query("SELECT charged_ms,limit_ms FROM kn_sessions WHERE session_id=$1",[s.session_id])).rows[0];
-   const used=Number((await c.query("SELECT used_ms FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0].used_ms),total=totalMs();
+   const used=Number((await c.query("SELECT used_ms FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0].used_ms),total=quota.totalMs;
    const reached=Number(latest.charged_ms)>=Number(latest.limit_ms)||used>=total;
    if(reached){await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);return{active:false,limitReached:true,totalMs:total,remainingMs:Math.max(0,total-used),usedMs:used};}
    return{active:true,limitReached:false,totalMs:total,remainingMs:total-used,usedMs:used};
   });
   if(req.method==="POST"&&url.pathname==="/v1/stop")return withDevice(req,res,async(c,d)=>{
    const q=await c.query("SELECT * FROM kn_sessions WHERE device_id=$1 AND status='active' FOR UPDATE",[d.device_id]);if(!q.rowCount)return{stopped:true};
-   const s=await refreshSessionLimit(c,q.rows[0]);await charge(c,s);await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);
-   const used=Number((await c.query("SELECT used_ms FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0].used_ms);return{stopped:true,totalMs:totalMs(),usedMs:used,remainingMs:Math.max(0,totalMs()-used)};
+   const quota=deviceQuota(d);const s=await refreshSessionLimit(c,q.rows[0],quota.totalMs,quota.firstMs);await charge(c,s,quota.totalMs);await c.query("UPDATE kn_sessions SET status='ended',ended_at=now() WHERE session_id=$1",[s.session_id]);
+   const used=Number((await c.query("SELECT used_ms FROM kn_devices WHERE device_id=$1",[d.device_id])).rows[0].used_ms);return{stopped:true,totalMs:quota.totalMs,usedMs:used,remainingMs:Math.max(0,quota.totalMs-used)};
   });
   if(url.pathname.startsWith("/admin/")){
    if(!await adminAuthorized(req))return send(res,401,{error:"admin_unauthorized"});
