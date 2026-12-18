@@ -120,7 +120,7 @@ const server=http.createServer(async(req,res)=>{
    if(!Number.isInteger(appVersion)||appVersion<minimum)return send(res,426,{error:"app_update_required",minVersionCode:minimum,latestVersionName:policy.latestVersionName||"2.4.5",updateUrl:policy.updateUrl||"https://t.me/kian_Net1",message:policy.message||"لطفاً کیان‌نت را به آخرین نسخه به‌روزرسانی کنید."});
   }
   if(req.method==="GET"&&url.pathname==="/")return send(res,200,{ok:true,service:"kiannet-control-api",version:"2.4.6",health:"/health",policy:"/v1/policy",adminRefresh:"/admin/refresh-policy"});
-  if(req.method==="GET"&&url.pathname==="/health")return send(res,200,{ok:true,service:"kiannet-stage6",policyLoadedAt:policyLoadedAt?new Date(policyLoadedAt).toISOString():null,quota:{enabled:!!policy.freeQuotaEnabled,totalMinutes:Math.floor(totalMs()/60000),firstSessionMinutes:Math.floor(firstMs()/60000),secondSessionMinutes:Math.floor((totalMs()-firstMs())/60000)}});
+  if(req.method==="GET"&&url.pathname==="/health")return send(res,200,{ok:true,service:"kiannet-stage6",policyLoadedAt:policyLoadedAt?new Date(policyLoadedAt).toISOString():null,quota:{enabled:!!policy.freeQuotaEnabled,totalMinutes:Math.floor(totalMs()/60000),firstSessionMinutes:Math.floor(firstMs()/60000),secondSessionMinutes:Math.floor((totalMs()-firstMs())/60000)},features:{perDeviceQuota:true,quotaExpiryDays:30}});
   if(req.method==="GET"&&url.pathname==="/v1/policy")return send(res,200,{...policy,policyLoadedAt:policyLoadedAt?new Date(policyLoadedAt).toISOString():null});
   if(req.method==="POST"&&url.pathname==="/v1/register"){
    const b=await body(req),id=String(b.deviceId||""),secret=String(b.deviceSecret||"");
